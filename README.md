@@ -64,3 +64,16 @@ Two real manuals were also tried with both models. The Japanese Kenwood TS-450/6
 ## Credits
 
 Inspired by the [DK7IN CAT interface](https://www.qsl.net/dk7in/CAT_e.html). Built with tscircuit, ngspice, Next.js and Three.js. Pinout sources are linked in `lib/radios.ts`.
+
+## Circuit builder (`/buat`)
+
+A sentence becomes a new schematic, PCB, parts list and simulation. The AI only writes circuit data. Code does the rest:
+
+1. `lib/circuit.ts` checks pins, values, shorts, supplies and isolation.
+2. `engine/sim.mjs` runs ngspice, then checks part limits and the expected behaviour.
+3. `engine/build.mjs` places and routes the board. `copper.mjs` and `schematic.mjs` rebuild the connections from the drawings and compare them with the circuit.
+4. Any failure goes back to the AI, up to 4 tries in total.
+
+Parts: resistor, capacitor, LED, 1N4148, BC547B, NE555, CNY17-4 and pin headers, 3 to 12 V DC. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
+
+`engine/` has its own dependencies: run `npm ci --prefix engine`. It needs about 450 MB of memory, so the server makes one design at a time. `npm run eval:circuits` tests live requests with the AI.

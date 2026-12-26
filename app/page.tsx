@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs'
 import Configurator from '../components/Configurator'
+import Tabs from '../components/Tabs'
 
 type Item = { part: string; note: string; refs: string[]; qty: number }
 const files = [
@@ -11,6 +12,7 @@ export default function Page() {
   return (
     <main>
       <header><h1>Satu papan CAT untuk Kenwood, Yaesu, dan Icom</h1><p>Pilih radio, atur pin dan jumper, lalu cek simulasinya.</p></header>
+      <Tabs current="cat" />
       <Configurator />
       <section><h2>Skema</h2><a className="sheet" href="files/cat-universal-skema.png" target="_blank"><img src="files/cat-universal-skema.svg" alt="Skema lengkap interface CAT universal" width={1700} height={1270} /></a></section>
       <section><h2>PCB</h2><p className="mut">100 x 72 mm, dua lapis. Merah lapis atas, biru lapis bawah.</p><a className="sheet" href="files/cat-universal-pcb.svg" target="_blank"><img src="files/cat-universal-pcb.svg" alt="Jalur PCB" width={1200} height={864} /></a></section>

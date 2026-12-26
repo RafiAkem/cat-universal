@@ -1,0 +1,12 @@
+{
+  "name": "circuit-engine",
+  "private": true,
+  "type": "module",
+  "description": "Builds schematics, PCBs and fabrication files from checked circuit data",
+  "dependencies": {
+    "circuit-json-to-gerber": "^0.0.132",
+    "circuit-json-to-kicad": "^0.0.290",
+    "jszip": "^3.10.2",
+    "tscircuit": "^0.0.3390"
+  }
+}

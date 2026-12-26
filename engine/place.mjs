@@ -1,0 +1,80 @@
+// Places parts on the board by simulated annealing: short wires, no overlaps, connectors on the edges.
+// With isolation, each side keeps to its half and optocouplers sit on the barrier.
+import { groups, isolated, pinsOf } from '../lib/circuit.ts'
+
+const P = 2.54
+export const isElko = (p) => p.type === 'capacitor' && p.value >= 0.99e-6
+/** Pad positions in footprint order (unrotated) and body size with clearance, in mm. */
+export function geometry(p) {
+  const two = (x) => [[-x / 2, 0], [x / 2, 0]]
+  const dip = (k) => Array.from({ length: 2 * k }, (_, i) => (i < k ? [-3.81, ((k - 1) / 2 - i) * P] : [3.81, (i - k - (k - 1) / 2) * P]))
+  switch (p.type) {
+    case 'resistor': return { pads: two(10.16), w: 13, h: 4.4 }
+    case 'diode': return { pads: two(7.62), w: 10.6, h: 4.4 }
+    case 'capacitor': return isElko(p) ? { pads: two(2.5), w: 7.6, h: 7.6 } : { pads: two(5), w: 8, h: 4.8 }
+    case 'led': return { pads: two(P), w: 7.4, h: 7.4 }
+    case 'npn': return { pads: [[-P, 0], [0, 0], [P, 0]], w: 8.4, h: 6.2 }
+    case 'ne555': return { pads: dip(4), w: 11, h: 12.4 }
+    case 'optocoupler': return { pads: dip(3), w: 11, h: 10 }
+    default: { const k = p.pins.length; return { pads: Array.from({ length: k }, (_, i) => [(i - (k - 1) / 2) * P, 0]), w: k * P + 2, h: 10.5 } }
+  }
+}
+export const turn = ([x, y], r) => (r === 90 ? [-y, x] : r === 180 ? [-x, -y] : r === 270 ? [y, -x] : [x, y])
+const random = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+const snap = (v) => Math.round(v / 1.27) * 1.27
+
+export function place(c, seed, gap) {
+  const R = random(seed), iso = isolated(c), { net, group } = groups(c)
+  const isOpto = (i) => iso && i.p.type === 'optocoupler'
+  const leftGroup = iso ? group(net[c.parts.find((p) => p.type === 'optocoupler').ref + '.A']) : null
+  const side = (p) => { if (!iso || p.type === 'optocoupler') return 0; const n = pinsOf(p).map((x) => net[`${p.ref}.${x}`]).find(Boolean); return group(n) === leftGroup ? -1 : 1 }
+  const items = c.parts.map((p) => ({ p, g: geometry(p), x: 0, y: 0, r: 0, side: side(p), edge: 0 }))
+  const area = items.reduce((a, i) => a + (i.g.w + gap) * (i.g.h + gap), 0), W = Math.max(34, Math.sqrt(area * 2.1 * 1.35)), H = Math.max(24, W / 1.35)
+  const count = { '-1': 0, 1: 0 }
+  for (const i of items) if (i.p.type === 'connector') { i.edge = i.side || (count[-1] <= count[1] ? -1 : 1); count[i.edge]++; i.r = 270 }
+  const dims = (i) => (i.r % 180 ? [i.g.h + gap, i.g.w + gap] : [i.g.w + gap, i.g.h + gap])
+  const put = (i) => {
+    if (i.edge) { i.x = i.edge * (W / 2 - 3); i.y = snap((R() - 0.5) * (H - dims(i)[1])); return }
+    if (isOpto(i)) { i.x = 0; i.r = group(net[i.p.ref + '.A']) === leftGroup ? 0 : 180; i.y = snap((R() - 0.5) * H * 0.8); return }
+    if (i.p.type !== 'ne555') i.r = [0, 90, 180, 270][Math.floor(R() * 4)]
+    i.x = snap(i.side ? i.side * (6 + R() * (W / 2 - 10)) : (R() - 0.5) * W); i.y = snap((R() - 0.5) * H)
+  }
+  items.forEach(put)
+  const nets = c.nets.map((n) => n.pins.map((q) => { const [r, x] = q.split('.'), i = items.find((z) => z.p.ref === r); return [i, pinsOf(i.p).indexOf(x)] }))
+  const cost = () => {
+    let k = 0
+    for (const n of nets) {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9
+      for (const [i, x] of n) { const q = turn(i.g.pads[x], i.r), X = i.x + q[0], Y = i.y + q[1]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y) }
+      k += (x1 - x0 + y1 - y0) * (n.length > 4 ? 0.5 : 1)
+    }
+    for (let a = 0; a < items.length; a++) {
+      const A = items[a], [w, h] = dims(A)
+      k += 60 * (Math.max(0, Math.abs(A.x) + w / 2 - W / 2 - (A.edge ? 3 : 0)) + Math.max(0, Math.abs(A.y) + h / 2 - H / 2))
+      if (A.side) k += 60 * Math.max(0, w / 2 + 5 - A.side * A.x)
+      for (let b = 0; b < a; b++) { const B = items[b], [v, z] = dims(B), X = (w + v) / 2 - Math.abs(A.x - B.x), Y = (h + z) / 2 - Math.abs(A.y - B.y); if (X > 0 && Y > 0) k += 30 + 25 * Math.min(X, Y) }
+    }
+    return k
+  }
+  let cur = cost(), best = cur, keep = items.map((i) => [i.x, i.y, i.r])
+  const n = 5000 * Math.max(6, items.length)
+  for (let k = 0; k < n; k++) {
+    const T = 60 * (1 - k / n) ** 2 + 0.05, i = items[Math.floor(R() * items.length)], old = [i.x, i.y, i.r], roll = R()
+    let j = null, oldJ
+    if (i.edge || isOpto(i)) i.y = snap(i.y + (R() - 0.5) * 14)
+    else if (roll < 0.15) {
+      j = items[Math.floor(R() * items.length)]
+      if (j === i || j.edge || isOpto(j) || j.side !== i.side) j = null
+      else { oldJ = [j.x, j.y]; [i.x, j.x] = [j.x, i.x]; [i.y, j.y] = [j.y, i.y] }
+    } else if (roll < 0.75) { const z = 2 + 18 * (1 - k / n); i.x = snap(i.x + (R() - 0.5) * z); i.y = snap(i.y + (R() - 0.5) * z) } else put(i)
+    const q = cost()
+    if (q <= cur || R() < Math.exp((cur - q) / T)) { cur = q; if (q < best) { best = q; keep = items.map((z) => [z.x, z.y, z.r]) } } else { [i.x, i.y, i.r] = old; if (j) [j.x, j.y] = oldJ }
+  }
+  items.forEach((i, k) => { [i.x, i.y, i.r] = keep[k] })
+  // Crop the board to its contents and centre it
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9
+  for (const i of items) { const [w, h] = dims(i); x0 = Math.min(x0, i.x - w / 2); x1 = Math.max(x1, i.x + w / 2); y0 = Math.min(y0, i.y - h / 2); y1 = Math.max(y1, i.y + h / 2) }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+  for (const i of items) { i.x = +(i.x - cx).toFixed(3); i.y = +(i.y - cy).toFixed(3) }
+  return { items, w: Math.ceil(x1 - x0 + 3), h: Math.ceil(y1 - y0 + 3), barrier: iso ? -cx : null }
+}

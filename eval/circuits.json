@@ -1,0 +1,37 @@
+{
+  "blinker": {
+    "title": "LED kedip 1 Hz", "summary": "NE555 menyalakan LED sekitar satu kali per detik.",
+    "supplies": [{ "plus": "VCC", "minus": "GND", "volts": 5 }],
+    "parts": [
+      { "ref": "J1", "type": "connector", "pins": ["+5V", "GND"], "purpose": "Masukan daya" }, { "ref": "U1", "type": "ne555", "purpose": "Osilator" },
+      { "ref": "R1", "type": "resistor", "value": 10000, "purpose": "Mengatur waktu" }, { "ref": "R2", "type": "resistor", "value": 68000, "purpose": "Mengatur waktu" }, { "ref": "R3", "type": "resistor", "value": 330, "purpose": "Membatasi arus LED" },
+      { "ref": "C1", "type": "capacitor", "value": 1e-5, "purpose": "Mengatur waktu" }, { "ref": "C2", "type": "capacitor", "value": 1e-8, "purpose": "Menstabilkan pin kontrol" }, { "ref": "C3", "type": "capacitor", "value": 1e-7, "purpose": "Menstabilkan daya" },
+      { "ref": "LED1", "type": "led", "color": "red", "purpose": "Lampu" }
+    ],
+    "nets": [
+      { "name": "VCC", "pins": ["J1.1", "U1.VCC", "U1.RESET", "R1.1", "C3.1"] }, { "name": "GND", "pins": ["J1.2", "U1.GND", "C1.2", "C2.2", "C3.2", "LED1.K"] },
+      { "name": "DIS", "pins": ["U1.DISCH", "R1.2", "R2.1"] }, { "name": "CAP", "pins": ["U1.THRES", "U1.TRIG", "R2.2", "C1.1"] }, { "name": "CTRL", "pins": ["U1.CTRL", "C2.1"] },
+      { "name": "OUT", "pins": ["U1.OUT", "R3.1"] }, { "name": "LEDA", "pins": ["R3.2", "LED1.A"] }
+    ],
+    "signals": [], "loads": [], "expect": [{ "text": "LED berkedip sekitar 1 kali per detik", "target": "LED1", "min": 0.8, "max": 1.2, "unit": "Hz" }], "notes": []
+  },
+  "ptt": {
+    "title": "PTT terisolasi", "summary": "Sinyal 5 V menarik PTT radio ke ground lewat optocoupler.",
+    "supplies": [{ "plus": "V5", "minus": "GND", "volts": 5 }, { "plus": "VRAD", "minus": "RGND", "volts": 5 }],
+    "parts": [
+      { "ref": "J1", "type": "connector", "pins": ["+5V", "PTT_IN", "GND"], "purpose": "Masukan" }, { "ref": "J2", "type": "connector", "pins": ["VRAD", "PTT", "GND"], "purpose": "Ke radio" },
+      { "ref": "R1", "type": "resistor", "value": 390, "purpose": "Arus LED optocoupler" }, { "ref": "R2", "type": "resistor", "value": 4700, "purpose": "Pull-up PTT" }, { "ref": "R3", "type": "resistor", "value": 1000, "purpose": "Arus LED" },
+      { "ref": "U1", "type": "optocoupler", "purpose": "Isolasi" }, { "ref": "LED1", "type": "led", "color": "green", "purpose": "Indikator daya" }
+    ],
+    "nets": [
+      { "name": "V5", "pins": ["J1.1", "R3.1"] }, { "name": "LEDA", "pins": ["R3.2", "LED1.A"] }, { "name": "PTT_IN", "pins": ["J1.2", "R1.1"] }, { "name": "OPTA", "pins": ["R1.2", "U1.A"] },
+      { "name": "GND", "pins": ["J1.3", "U1.K", "LED1.K"] }, { "name": "VRAD", "pins": ["J2.1", "R2.1"] }, { "name": "PTT", "pins": ["J2.2", "R2.2", "U1.C"] }, { "name": "RGND", "pins": ["J2.3", "U1.E"] }
+    ],
+    "signals": [{ "name": "PTT_IN", "net": "PTT_IN", "minus": "GND", "low": 0, "high": 5 }], "loads": [],
+    "expect": [
+      { "text": "PTT ditarik ke ground saat sinyal aktif", "target": "PTT", "when": { "signal": "PTT_IN", "level": "high" }, "min": 0, "max": 0.5, "unit": "V" },
+      { "text": "PTT lepas saat sinyal mati", "target": "PTT", "when": { "signal": "PTT_IN", "level": "low" }, "min": 4, "max": 5.1, "unit": "V" }
+    ],
+    "notes": []
+  }
+}
