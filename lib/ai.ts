@@ -34,7 +34,7 @@ export class AiError extends Error {}
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
 export async function extract(text: string, images: string[]): Promise<Extracted> {
-  const key = process.env.AI_API_KEY, base = process.env.AI_BASE_URL ?? 'https://api.nusagate.com/v1', model = process.env.AI_MODEL ?? 'gpt-5.6-luna'
+  const key = process.env.AI_API_KEY, base = process.env.AI_BASE_URL ?? 'https://api.nusagate.com/v1', model = process.env.AI_MODEL ?? 'deepseek-v4.1-flash'
   if (!key) throw new AiError('AI belum aktif. Isi AI_API_KEY di server.')
   const user: Part[] = [{ type: 'text', text: text ? `<manual>\n${text}\n</manual>` : 'The manual page is in the image.' }, ...images.map((url) => ({ type: 'image_url' as const, image_url: { url } }))]
   const messages: { role: string; content: string | Part[] }[] = [{ role: 'system', content: system }, { role: 'user', content: user }]

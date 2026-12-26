@@ -39,7 +39,16 @@ The built-in profiles work without an API key. For the manual reader, copy `.env
 
 The AI only extracts facts with quotes from the manual (`lib/ai.ts`). Ordinary code picks the wiring and jumpers (`lib/profile.ts`) and stops when something is unknown, contradictory or above 5 V. The user then compares each quote with the manual. Quotes from photos cannot be checked by code.
 
-Measured on 26 December 2026 with `gpt-5.6-luna`: 26 of 26 text runs (13 cases, twice) and 13 of 13 photo runs passed. These are short excerpts written for this test, and the photos are clean renders. Two real manuals were also tried: the Japanese Kenwood TS-450/690 control manual gave the right setup, and the Yaesu FT-817 pinout page was refused because it prints no pin numbers. Blurry phone photos have not been measured.
+Measured on 26 December 2026. The cases are short excerpts written for this test, and the photos are clean renders. No wrong setup was accepted in any of these runs.
+
+| Model | Text | Photo |
+|---|---|---|
+| `deepseek-v4.1-flash` (default) | 26 of 26 | 26 of 26 |
+| `gpt-5.6-luna` | 26 of 26 | 13 of 13 |
+
+An earlier `deepseek-v4.1-flash` text run passed 38 of 39. It refused a valid 3.5 mm plug, which led to the tip and sleeve rule in `lib/profile.ts`.
+
+Two real manuals were also tried with both models. The Japanese Kenwood TS-450/690 control manual gave the right setup. The Yaesu FT-817 pinout page was refused because it prints no pin numbers. Blurry phone photos have not been measured.
 
 `npm run eval -- 2` repeats the text cases, and `npm run eval -- 1 photo` sends them as images.
 

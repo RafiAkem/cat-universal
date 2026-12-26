@@ -32,9 +32,12 @@ export function evaluate(x: Extracted, source: string | null): Result {
 
   if (x.socket_purpose === 'audio') problems.push('Ini soket audio atau packet, bukan soket CAT. Cari bagian CAT, ACC, COM, atau REMOTE.')
   else if (x.socket_purpose === 'unknown') problems.push('Belum jelas apakah soket ini untuk kontrol komputer.')
-  if (!x.pin_numbers_printed) problems.push('Nomor pin tidak tercetak di manual ini. Cari tabel atau gambar yang menulis nomor pinnya.')
+  // A mono plug has no printed numbers: the tip is always pin 1 and the sleeve pin 2
+  const says = (p: Pin, w: RegExp) => w.test(p.label + ' ' + p.quote), mono = x.pins.filter((p) => p.role !== 'other')
+  const numbered = x.pin_numbers_printed || (/3[.,]5\s*mm/i.test(x.plug) && mono.length === 2 && mono.every((p) => (p.pin === 1 && says(p, /\btip\b/i)) || (p.pin === 2 && says(p, /\bsleeve\b/i))))
+  if (!numbered) problems.push('Nomor pin tidak tercetak di manual ini. Cari tabel atau gambar yang menulis nomor pinnya.')
   // Without printed numbers every pin below would be a guess
-  if (!x.pin_numbers_printed) return { ok: false, radio: null, oneWire: false, inverted: false, facts, problems, warnings }
+  if (!numbered) return { ok: false, radio: null, oneWire: false, inverted: false, facts, problems, warnings }
   if (x.level === 'usb') problems.push('Radio ini memakai USB. Pakai kabel USB langsung, papan ini tidak diperlukan.')
   else if (x.level === 'rs232') problems.push('Port radio ini RS-232. Pakai kabel USB ke RS-232, jangan disambungkan ke papan ini.')
   else if (x.level === 'ttl_3v3') problems.push('Radio ini memakai logika 3,3 V. Papan V1 baru diuji untuk 5 V.')
