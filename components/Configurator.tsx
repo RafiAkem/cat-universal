@@ -65,7 +65,7 @@ export default function Configurator({ bom }: { bom: Item[] }) {
           <p>Jumper adalah tutup kecil yang menyambungkan dua pin.</p>
           {jumperInfo.map((j, i) => <div className="jumper" key={j.name} role="group" aria-label={`${j.name} ${j.label}`}><h3>{j.name}: {j.label}</h3><button type="button" className="show" aria-label={`Tunjukkan ${j.name} di papan`} onClick={() => show(j.name)}>Tunjukkan</button><small>{j.help}</small>
             <div>{j.options.map(([o, more], v) => <button type="button" key={o} aria-pressed={jumpers[i] === v} onClick={() => setJumpers((x) => x.map((y, k) => (k === i ? v : y)) as Jumpers)}><span>{o}{more && ` (${more})`}</span>{radio.jumpers[i] === v && <small>Disarankan</small>}</button>)}</div></div>)}
-          <div className={'result ' + verdict.kind} role="status"><b>{verdict.title}</b>{verdict.text.map((x) => <p key={x}>{x}</p>)}{changed && <button type="button" onClick={() => setJumpers(radio.jumpers)}>Kembalikan ke yang disarankan</button>}</div>
+          <div className={'match ' + verdict.kind} role="status"><b>{verdict.title}</b>{verdict.text.map((x) => <p key={x}>{x}</p>)}{changed && <button type="button" onClick={() => setJumpers(radio.jumpers)}>Kembalikan ke yang disarankan</button>}</div>
           <div className="step"><i>4</i><h2>Atur program di komputer</h2></div>
           <p>Samakan angka ini di program dan di menu radio.</p>
           <dl className="serial"><div><dt>Baud rate</dt><dd>{radio.baud}</dd></div><div><dt>Format data</dt><dd>{radio.format}{spellFormat(radio.format) && <small>{spellFormat(radio.format)}</small>}</dd></div></dl>
