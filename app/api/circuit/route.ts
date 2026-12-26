@@ -1,4 +1,4 @@
-import { mkdirSync } from 'fs'
+import { mkdirSync, rmSync } from 'fs'
 import { randomUUID } from 'crypto'
 import path from 'path'
 import { AiError } from '../../../lib/ai'
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   // Checked before the AI is asked
   try { clean(); mkdirSync(dir) } catch (e) { console.error('storage', (e as Error).message); return fail('Penyimpanan server bermasalah, jadi rangkaian belum bisa dibuat. Coba lagi nanti.', 500) }
   const track = new Tracker()
-  if (!saveJob(id, { state: 'busy', text, track })) { jobs.delete(id); return fail('Penyimpanan server penuh, jadi rangkaian belum bisa dibuat. Coba lagi nanti.', 500) }
+  if (!saveJob(id, { state: 'busy', text, track })) { jobs.delete(id); try { rmSync(dir, { recursive: true, force: true }) } catch { /* cleaned up later */ } return fail('Penyimpanan server penuh, jadi rangkaian belum bisa dibuat. Coba lagi nanti.', 500) }
   design(text, dir, track)
     .then((result) => { const done = { state: 'done' as const, text, result }; if (!saveJob(id, done)) jobs.set(id, { ...done, unsaved: true }) })
     .catch((e) => {

@@ -1,5 +1,6 @@
 // Live check of the circuit designer. Success is judged on facts the AI does not control.
 // Usage: npm run eval:circuits [name...]
+import { spawnSync } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -22,6 +23,11 @@ type Expect = Design['sim']['checks'][number]
 const netOf = (d: Design, pin: string) => d.circuit.nets.find((n) => n.pins.includes(pin)), on = (x: Expect, signal: string, level: string) => !!x.when?.some((w) => w.signal === signal && w.level === level)
 const lamp = (d: Design, color: string, f: (x: Expect) => boolean) => d.sim.checks.filter((x) => x.unit === 'mA' && f(x) && d.circuit.parts.some((p) => p.ref === x.target && p.type === 'led' && p.color === color))
 const lights = (d: Design, color: string, f: (x: Expect) => boolean) => lamp(d, color, f).some((x) => x.low > 1), dark = (d: Design, color: string, f: (x: Expect) => boolean) => lamp(d, color, f).some((x) => x.high < 0.2)
+// Turning the trimmer to either end must change what an LED does, or it sets nothing
+const turning = (d: Design) => has(d, 'trimmer') && [0, 1].some((position) => {
+  const r = spawnSync('node', ['engine/sim.mjs'], { input: JSON.stringify({ ...d.circuit, parts: d.circuit.parts.map((p) => (p.type === 'trimmer' ? { ...p, position } : p)) }), encoding: 'utf8' }), sim = JSON.parse(r.stdout.trim().split('\n').pop()!) as Design['sim']
+  return sim.checks?.some((x, i) => x.unit === 'mA' && x.pass !== d.sim.checks[i].pass)
+})
 const cases: Record<string, [string, null | ((d: Design) => boolean)]> = {
   blink: ['LED kedip 1 kali per detik, 5 V', (d) => near(hz(d), 1)],
   switch: ['Saklar transistor untuk menyalakan LED dari sinyal 3,3 V', (d) => has(d, 'npn') && swings(d) && d.circuit.signals.some((s) => s.high === 3.3)],
@@ -32,7 +38,7 @@ const cases: Record<string, [string, null | ((d: Design) => boolean)]> = {
   kenwood: ['buatkan gambar PCB beserta rangkaiannya, interface cat radio Kenwood, tapi ada simulasi kerjanya', (d) => d.circuit.parts.some((p) => p.style === 'db9') && d.circuit.parts.filter((p) => p.type === 'optocoupler').length >= 2 && isolated(d.circuit) && follows(d)],
   yaesu: ['interface CAT Yaesu FT-890 dari port serial DB9, dengan PTT dari DTR', (d) => d.circuit.parts.some((p) => p.style === 'db9') && d.circuit.parts.filter((p) => p.type === 'optocoupler').length >= 3 && isolated(d.circuit)],
   button: ['Lampu LED hijau menyala selama tombol di papan ditekan, 5 V', (d) => { const b = d.circuit.parts.find((p) => p.type === 'button')?.ref ?? ''; return lights(d, 'green', (x) => on(x, b, 'high')) && dark(d, 'green', (x) => on(x, b, 'low')) }],
-  battery: ['Lampu tanda baterai 9 V lemah: LED merah menyala kalau baterai di bawah 7,5 V, batasnya bisa disetel dengan trimpot', (d) => { const at = (x: Expect) => x.at?.[0]?.volts ?? d.circuit.supplies[0].volts; return has(d, 'trimmer') && lights(d, 'red', (x) => at(x) < 7.5) && dark(d, 'red', (x) => at(x) > 7.5) }],
+  battery: ['Lampu tanda baterai 9 V lemah: LED merah menyala kalau baterai di bawah 7,5 V, batasnya bisa disetel dengan trimpot', (d) => { const at = (x: Expect) => x.at?.[0]?.volts ?? d.circuit.supplies[0].volts; return d.circuit.supplies[0].volts === 9 && turning(d) && lights(d, 'red', (x) => at(x) < 7.5) && dark(d, 'red', (x) => at(x) > 7.5) }],
   regulator: ['Pengubah 9 V ke 5 V untuk alat kecil, aman kalau kabelnya terbalik, ada lampu tanda', (d) => { const u = d.circuit.parts.find((p) => p.type === 'regulator')?.ref, out = netOf(d, u + '.OUT'), v = d.circuit.supplies[0]; return v.volts === 9 && !!out?.pins.some((q) => q[0] === 'J') && d.sim.checks.some((x) => x.target === out.name && x.low > 4.7 && x.high < 5.3) && d.circuit.parts.some((p) => ['schottky', 'rectifier', 'diode'].includes(p.type) && netOf(d, p.ref + '.A')?.name === v.plus && netOf(d, p.ref + '.K')?.name === netOf(d, u + '.IN')?.name) && Math.min(...led(d).slice(300)) > 1 }],
   fastdata: ['Isolator data serial 38400 baud dari 5 V ke 5 V dengan 6N137', (d) => { const u = d.circuit.parts.find((p) => p.type === 'fastopto')?.ref, vo = netOf(d, u + '.VO')?.name; return isolated(d.circuit) && d.circuit.supplies.every((s) => s.volts === 5) && d.circuit.signals.some((s) => s.high === 5 && (!s.hz || near(s.hz, 19200))) && (d.sim.checks.some((x) => x.target === vo && x.unit === 'Hz' && near(x.low, 19200)) || (['high', 'low'] as const).every((l) => d.sim.checks.some((x) => x.target === vo && x.when?.some((w) => w.level === l)))) }],
   mosfet: ['Sinyal 5 V menyalakan 3 LED putih sekaligus lewat MOSFET, daya 9 V', (d) => { const s = d.circuit.signals[0], white = d.circuit.parts.filter((p) => p.type === 'led' && p.color === 'white'), q = d.circuit.parts.find((p) => p.type === 'nmos')?.ref; return d.circuit.supplies[0].volts === 9 && s?.high === 5 && white.length >= 3 && !!q && white.every((p) => d.sim.checks.some((x) => x.target === p.ref && x.low > 1 && on(x, s.name, 'high')) && d.sim.checks.some((x) => x.target === p.ref && x.high < 0.2 && on(x, s.name, 'low'))) }],

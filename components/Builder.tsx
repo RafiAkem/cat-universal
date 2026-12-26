@@ -47,12 +47,13 @@ function explain(c: Circuit, ref: string, volts: Record<string, number>, amps: R
   const links = c.nets.flatMap((n) => n.pins.filter((q) => q.startsWith(ref + '.')).map((q) => { const pin = q.split('.')[1]; return { pin: p.type === 'connector' ? `${pin} ${p.pins![+pin - 1]}` : pin, to: `ke ${n.pins.filter((x) => x !== q).map((x) => x.replace('.', ' pin ')).join(', ')}${n.name in volts ? `, sekarang ${num(volts[n.name])} V` : ''}` } }))
   return { ref, ...describe(p), what: kinds[p.type], purpose: p.purpose, links, now: ref in amps ? `Arus di simulasi sekarang ${num(amps[ref])} mA.` : undefined }
 }
-function Outcome({ id, d, unsaved }: { id: string; d: Design; unsaved?: boolean }) {
+function Outcome({ id, d, unsaved: atFirst }: { id: string; d: Design; unsaved?: boolean }) {
   // The version makes the browser fetch the drawings and files again after the board changed
-  const [made, setMade] = useState(d), { circuit: base, built } = made, [version, setVersion] = useState(0), [moving, setMoving] = useState(false), [picked, setPicked] = useState<string | null>(null), [t, setT] = useState(0.5), url = (f: string) => `api/circuit/${id}/${f}${version ? `?v=${version}` : ''}`
+  const [made, setMade] = useState(d), { circuit: base, built } = made, [version, setVersion] = useState(0), [moving, setMoving] = useState(false), [unsaved, setUnsaved] = useState(!!atFirst), [picked, setPicked] = useState<string | null>(null), [t, setT] = useState(0.5), url = (f: string) => `api/circuit/${id}/${f}${version ? `?v=${version}` : ''}`
   const [changes, setChanges] = useState<Changes>(none), [tried, setTried] = useState<{ key: string; sim: Sim } | null>(null), [failed, setFailed] = useState('')
   const c = useMemo(() => applyChanges(base, changes)?.circuit ?? base, [base, changes]), key = JSON.stringify(changes), plain = key === JSON.stringify(none) && !!made.sim.live, sim = plain ? made.sim : (tried?.sim ?? made.sim), busy = !plain && tried?.key !== key && !failed
-  const onBuilt = (b: Built) => { setMade((m) => ({ ...m, built: b })); setVersion((v) => v + 1) }
+  // The server only answers with a new board once it is on disk
+  const onBuilt = (b: Built) => { setMade((m) => ({ ...m, built: b })); setVersion((v) => v + 1); setUnsaved(false) }
   useEffect(() => {
     setFailed(''); if (plain) { setTried(null); return }
     const a = new AbortController(); let timer: ReturnType<typeof setTimeout>, tries = 0
@@ -66,7 +67,7 @@ function Outcome({ id, d, unsaved }: { id: string; d: Design; unsaved?: boolean 
   const save = async () => {
     const r = await fetch(`api/circuit/${id}/layout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ w: built.board.w, h: built.board.h, parts: built.board.parts.map((q) => ({ ref: q.p.ref, x: q.x, y: q.y, r: q.r })), values: changes.values }) }).catch(() => null), x = await r?.json().catch(() => null)
     if (!r?.ok) return (x?.error as string) ?? 'Tidak bisa terhubung ke server. Coba lagi.'
-    setMade((m) => ({ ...m, circuit: x.circuit, sim: x.sim, built: x.built })); setVersion((v) => v + 1); setChanges((k) => ({ ...k, values: {} })); return null
+    setMade((m) => ({ ...m, circuit: x.circuit, sim: x.sim, built: x.built })); setVersion((v) => v + 1); setUnsaved(false); setChanges((k) => ({ ...k, values: {} })); return null
   }
   // What the circuit does at the chosen moment
   const at = (a: number[]) => a[Math.min(a.length - 1, Math.floor(t * a.length))], live = sim.live
