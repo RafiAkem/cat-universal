@@ -1,5 +1,8 @@
+'use client'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 
-export default function Tabs({ current }: { current: 'cat' | 'new' }) {
-  return <nav className="tabs" aria-label="Menu"><Link href="/" aria-current={current === 'cat' ? 'page' : undefined}>Atur radio</Link><Link href="/buat" aria-current={current === 'new' ? 'page' : undefined}>Buat rangkaian baru</Link></nav>
+export default function Tabs() {
+  const now = usePathname().replace(/\/$/, '') || '/'
+  return <nav className="tabs" aria-label="Menu">{[['/', 'Atur radio'], ['/buat', 'Buat rangkaian baru']].map(([to, name]) => <Link key={to} href={to} aria-current={now === to ? 'page' : undefined}>{name}</Link>)}</nav>
 }
