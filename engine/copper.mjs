@@ -15,8 +15,10 @@ export function checkCopper(c, json) {
     const at = (x, y) => [e.x + x * Math.cos(t) - y * Math.sin(t), e.y + x * Math.sin(t) + y * Math.cos(t)], m = Math.min(w, h)
     let segs = [[at(-(w - m) / 2, -(h - m) / 2), at((w - m) / 2, (h - m) / 2), m]]
     if (e.rect_pad_width) { const k = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)]; segs = [...k.map((p, i) => [p, k[(i + 1) % 4], 0]), [k[0], k[2], 0], [k[1], k[3], 0]] }
-    add('*', segs, pinName(pad[e.pcb_port_id]))
+    add('*', segs, pad[e.pcb_port_id] && pinName(pad[e.pcb_port_id]))
   }
+  // Surface pads exist on one side only
+  for (const e of of('pcb_smtpad')) { const w = e.width, h = e.height, t = ((e.ccw_rotation ?? 0) * Math.PI) / 180, at = (x, y) => [e.x + x * Math.cos(t) - y * Math.sin(t), e.y + x * Math.sin(t) + y * Math.cos(t)], k = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)]; add(e.layer, [...k.map((p, i) => [p, k[(i + 1) % 4], 0]), [k[0], k[2], 0], [k[1], k[3], 0]], pinName(pad[e.pcb_port_id])) }
   for (const e of of('pcb_via')) add('*', dot(e, e.outer_diameter), undefined, [e.x, e.y])
   for (const e of of('pcb_trace')) for (let i = 1; i < e.route.length; i++) {
     const a = e.route[i - 1], b = e.route[i]

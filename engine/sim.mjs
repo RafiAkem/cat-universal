@@ -105,6 +105,16 @@ function build(c) {
     if (p.type === 'regulator') { sense(r, r + '_o', at('OUT')); L.push(`X${r} ${r}_o ${at('GND')} ${at('IN')} L05_${r}`); models.push(l7805('L05_' + r, p.output)) }
     if (p.type === 'opamp') { sense(r, r + '_o', at('OUT1')); sense(r + 'B', r + '_p', at('OUT2')); L.push(`X${r}1 ${r}_o ${at('INN1')} ${at('INP1')} ${at('GND')} ${at('VCC')} AMP_${r}`, `X${r}2 ${r}_p ${at('INN2')} ${at('INP2')} ${at('GND')} ${at('VCC')} AMP_${r}`); models.push(half('AMP_' + r, p.offset)) }
     if (p.type === 'fastopto') { sense(r, at('A'), r + '_x'); sense(r + 'C', at('VO'), r + '_c'); L.push(`X${r} ${r}_x ${at('K')} ${at('GND')} ${r}_c ${at('VE')} ${at('VCC')} N137_${r}`); models.push(n137('N137_' + r, p.on)) }
+    if (p.type === 'ft232') {
+      // Only the serial side and the power: USB traffic cannot be simulated here. Outputs are weak, as in the data sheet.
+      const g = at('GND'), io = at('VCCIO'), used = (x) => net[`${r}.${x}`], ohm = p.drive ?? 330, push = (x, on) => L.push(`B${r}${x} ${r}_${x} ${g} V = ${on} ? V(${io},${g}) : 0`, `R${r}${x} ${x === 'TXD' ? r + '_o' : r + '_' + x} ${x === 'TXD' ? r + '_TXD' : at(x)} ${x.startsWith('CBUS') ? 70 : ohm}`)
+      sense(r, r + '_o', at('TXD')); sense(r + 'B', r + '_v', at('V3OUT')); L.push(`B${r}V ${r}_w ${g} V = min(3.3, max(V(${at('VCC')},${g}) - 0.2, 0))`, `R${r}V ${r}_w ${r}_v 1`, `B${r}I ${at('VCC')} ${g} I = 0.015 * min(1, max(V(${at('VCC')},${g}) / 4, 0)) + max(V(${r}_w,${r}_v), 0)`)
+      for (const x of ['TXD', 'RTS', 'DTR']) if (used(x)) push(x, `V(press_${r}_${x}) > 0.5`)
+      if (used('CBUS0')) push('CBUS0', `V(press_${r}_TXD) > 0.5`)
+      if (used('CBUS1')) push('CBUS1', `V(${at('RXD')},${g}) > 0.4 * V(${io},${g})`)
+      for (const x of ['RXD', 'CTS', 'DSR', 'DCD', 'RI', 'RESET']) if (used(x)) L.push(`R${r}${x} ${at(x)} ${io} 200k`)
+      L.push(`R${r}P ${at('DP')} ${at('V3OUT')} 1.5k`, `R${r}M ${at('DM')} ${g} 100k`)
+    }
     // The last ohm keeps the wiper from shorting a pin at the end of its travel
     if (p.type === 'trimmer') { const k = p.position ?? 0.5; L.push(`R${r}a ${at('1')} ${at('W')} ${p.value * k + 1}`, `R${r}b ${at('W')} ${at('3')} ${p.value * (1 - k) + 1}`) }
     if (p.type === 'button') { sense(r, at('A'), r + '_x'); L.push(`S${r} ${r}_x ${at('B')} press_${r} 0 SWB_${r}`); models.push(`.model SWB_${r} SW(VT=0.5 VH=0.1 RON=0.1 ROFF=1G)`) }
@@ -117,8 +127,8 @@ function build(c) {
     L.push(`VSUP${i} sup${i} ${node(q.minus)} PWL(0 0 20u ${q.volts})`, `RSUP${i} sup${i} ${node(q.plus)} 0.05`); senses.push('vsup' + i)
     if (node(q.minus) !== zero) L.push(`RISO${i} ${node(q.minus)} 0 10Meg`)
   })
-  const signals = inputsOf(c).map((x) => (x.button ? { ...x, low: 0, high: 1 } : c.signals.find((q) => q.name === x.name))).map((q, i) => ({ ...q, T: q.hz ? 1 / q.hz : 0.02 * 2 ** i, held: Object.hasOwn(hold, q.name) ? hold[q.name] : null }))
-  signals.forEach((q, i) => L.push(`VSIG${i} ${q.button ? 'press_' + q.name : 'sg' + i} ${q.button ? 0 : node(q.minus)} ${q.held ? 'DC ' + q[q.held] : `PULSE(${q.low} ${q.high} ${q.T / 2} 1u 1u ${q.T / 2} ${q.T})`}`, ...(q.button ? [] : [`RSIG${i} sg${i} ${node(q.net)} 100`])))
+  const signals = inputsOf(c).map((x) => (x.kind !== 'signal' ? { ...x, low: 0, high: 1 } : c.signals.find((q) => q.name === x.name))).map((q, i) => ({ ...q, T: q.hz ? 1 / q.hz : 0.02 * 2 ** i, held: Object.hasOwn(hold, q.name) ? hold[q.name] : null }))
+  signals.forEach((q, i) => L.push(`VSIG${i} ${q.kind ? 'press_' + q.name : 'sg' + i} ${q.kind ? 0 : node(q.minus)} ${q.held ? 'DC ' + q[q.held] : `PULSE(${q.low} ${q.high} ${q.T / 2} 1u 1u ${q.T / 2} ${q.T})`}`, ...(q.kind ? [] : [`RSIG${i} sg${i} ${node(q.net)} 100`])))
   c.loads.forEach((q, i) => L.push(`RLOAD${i} ${node(q.from)} ${node(q.to)} ${q.ohms}`))
   const hz = c.expect.filter((x) => x.unit === 'Hz')
   // A high or low level that comes and goes by itself is only seen when the run covers a few periods of the NE555
@@ -171,6 +181,7 @@ function measure(c, { net, signals, end }, d) {
     if (p.type === 'regulator') { const a = V(r + '.IN'), b = V(r + '.OUT'), i = amps(r); over(r, 'output', 'output current', later(i) * 1e3, 100, 'mA'); over(r, 'power', 'average power', mean((k) => Math.abs((a[k] - b[k]) * i[k])) * 1e3, 500, 'mW') }
     if (p.type === 'opamp') over(r, 'output', 'output current', Math.max(peak(mA(r)), peak(S(r + 'B')) * 1e3), 20, 'mA')
     if (p.type === 'fastopto') { over(r, 'current', 'LED current', peak(mA(r)), 20, 'mA'); over(r, 'output', 'output current', peak(S(r + 'C')) * 1e3, 13, 'mA') }
+    if (p.type === 'ft232') { over(r, 'output', 'TXD output current', peak(mA(r)), 10, 'mA'); over(r, 'supply', '3.3 V output current', later(S(r + 'B')) * 1e3, 50, 'mA') }
     if (p.type === 'trimmer') { const i = amps(r); over(r, 'power', 'average power', mean((k) => i[k] ** 2 * p.value) * 1e3, 250, 'mW') }
     if (p.type === 'button') over(r, 'current', 'peak current', peak(mA(r)), 50, 'mA')
     if (p.type === 'npn' || p.type === 'pnp') {
@@ -252,6 +263,7 @@ function vary(c, at) {
     opamp: () => ({ offset: within('t', -0.007, 0.007) }),
     fastopto: () => ({ on: within('g', 0.005, 0.002) }),
     trimmer: (p) => ({ value: p.value * off('r', 0.1) }),
+    ft232: () => ({ drive: within('g', 600, 200) }),
     optocoupler: () => ({ transfer: within('g', 0.0032, 0.0064) }),
     // Moves the timing by about 2%, as the data sheet allows
     ne555: () => ({ divider: 5000 * off('t', 0.03) }),

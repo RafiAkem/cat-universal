@@ -109,6 +109,16 @@ export function symbol(p, variant, ctx, side = -1, order = null) {
     for (const o of [-8, 4]) { g.line([[X(-7), o], [X(5), o + 6]], 1.5); g.poly([[X(9), o + 8], [X(0), o + 8], [X(4), o + 1]]) }
     g.text(no[t], X(-58), T - 6, { size: 13, anchor: 'middle' }); g.text(no[b], X(-58), B + 16, { size: 13, anchor: 'middle' }); g.text(5, X(58), T - 6, { size: 13, anchor: 'middle' }); g.text(4, X(58), B + 16, { size: 13, anchor: 'middle' })
     g.text(p.ref, 0, -54, { bold: true, anchor: 'middle' }); g.text('CNY17-4', 0, 64, { anchor: 'middle' }); g.body(-69, -47, 69, 47)
+  } else if (p.type === 'ft232') {
+    // Only pins that are used are drawn, so the drawing stays readable
+    const used = (n) => ctx.net[`${p.ref}.${n}`], left = [['DP', 15, 'D+'], ['DM', 16, 'D-'], ['V3OUT', 17, '3V3OUT'], ['RESET', 19, 'RESET']].filter((q) => used(q[0])), right = [['TXD', 1], ['RXD', 5], ['RTS', 3], ['CTS', 11], ['DTR', 2], ['DSR', 9], ['DCD', 10], ['RI', 6], ['CBUS0', 23], ['CBUS1', 22]].filter((q) => used(q[0]))
+    const n = Math.max(left.length, right.length), half = 20 * n + 30, y = (i) => -20 * (n - 1) - ((n - 1) % 2 ? 10 : 0) + 40 * i
+    g.box(-100, -half, 200, 2 * half); g.body(-119, -half - 19, 119, half + 19)
+    const row = (name, no, x, y, d, s) => { pin(name, x, y, d); const [dx, dy] = dirs[d]; g.line([[x, y], [x - dx * 20, y - dy * 20]]); if (dx) { g.text(no, x - dx * 10, y - 6, { size: 13, anchor: 'middle' }); g.text(s, x - dx * 26, y + 5, { size: 14, anchor: dx < 0 ? 'start' : 'end' }) } else { g.text(no, x + 4, y - dy * 6 + (dy > 0 ? 0 : 10), { size: 12 }); g.text(s, x, dy > 0 ? half - 6 : -half + 16, { size: 12, anchor: 'middle' }) } }
+    left.forEach(([a, no, s], i) => row(a, no, -120, y(i), 'L', s)); right.forEach(([a, no], i) => row(a, no, 120, y(i), 'R', a))
+    row('VCC', 20, -40, -half - 20, 'U', 'VCC'); row('VCCIO', 4, 40, -half - 20, 'U', 'VCCIO')
+    for (const [i, [a, no, s]] of [['GND', 7, 'GND'], ['GND2', 18, 'GND'], ['GND3', 21, 'GND'], ['AGND', 25, 'AGND'], ['TEST', 26, 'TEST']].entries()) row(a, no, -80 + 40 * i, half + 20, 'D', s)
+    g.text(p.ref, 0, -8, { bold: true, anchor: 'middle' }); g.text('FT232RL', 0, 12, { anchor: 'middle' })
   } else if (p.type === 'regulator' || p.type === 'opamp' || p.type === 'fastopto') {
     // A box with numbered pins. The optocoupler may be mirrored so its LED faces its own side.
     const m = p.type === 'fastopto' && variant ? -1 : 1, near = m > 0 ? 'L' : 'R', far = m > 0 ? 'R' : 'L'

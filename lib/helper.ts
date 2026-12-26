@@ -24,7 +24,7 @@ export async function advise(c: Circuit, problems: Problem[], stuck: string[] | 
   }
   const messages = [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(data) }]
   for (let i = 0; i < 2; i++) {
-    const reply = await ask(messages, undefined, 3000, 30_000)
+    const reply = await ask(messages, undefined, 3000, 60_000)
     try { const p = schema.safeParse(JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1))); if (p.success && p.data.choice <= options.length) return p.data } catch { /* asked again below */ }
     messages.push({ role: 'assistant', content: reply.slice(0, 2000) || '(empty)' }, { role: 'user', content: `Invalid reply. Send only the JSON object, with choice from 1 to ${options.length}.` })
   }

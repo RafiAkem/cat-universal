@@ -4,10 +4,14 @@ import path from 'path'
 import { AiError } from '../../../lib/ai'
 import { design, Refused } from '../../../lib/designer'
 import { clean } from '../../../lib/cleanup'
-import { jobs, root, saveJob } from '../../../lib/jobs'
+import { jobs, listJobs, root, saveJob } from '../../../lib/jobs'
 import { Tracker } from '../../../lib/progress'
 import { allow, fail, readJson, withinDailyBudget } from '../../../lib/limit'
 
+/** Everyone's circuits. Off by default, because on an open site it would show them to strangers. */
+export function GET() {
+  return Response.json({ circuits: process.env.CIRCUIT_SHARED_LIST === '1' ? listJobs() : null }, { headers: { 'cache-control': 'no-store' } })
+}
 export async function POST(req: Request) {
   const b = await readJson(req, 10_000), text = typeof b?.text === 'string' ? b.text.trim() : ''
   if (text.length < 8 || text.length > 1500) return fail('Tulis kebutuhan rangkaian, 8 sampai 1500 huruf.', 400)

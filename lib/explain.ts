@@ -20,6 +20,7 @@ export const kinds: Record<PartType, string> = {
   opamp: 'LM358 berisi dua penguat. Dipakai untuk memperbesar atau membandingkan tegangan.',
   fastopto: 'Optocoupler cepat meneruskan data lewat cahaya, jadi kedua sisinya tidak tersambung listrik.',
   trimmer: 'Trimpot adalah resistor yang bisa diputar, untuk menyetel rangkaian.',
+  ft232: 'FT232RL menghubungkan komputer lewat USB dengan sinyal serial TTL, yaitu TXD dan RXD.',
   button: 'Tombol menyambungkan A dan B selama ditekan.',
 }
 const fast = 'Optocoupler cepat. Meneruskan data lewat cahaya, jadi komputer dan radio tidak tersambung listrik.'
