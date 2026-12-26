@@ -9,6 +9,7 @@ One isolated CAT interface board for Kenwood, Yaesu and Icom radios, plus a web 
 ## What it does
 
 - Pick a radio and see the patch wires and jumpers on a 3D board
+- Tap any part on the 3D board to see what it is and what it does
 - Change a jumper and see whether the data still gets through, using ngspice results
 - Read an unlisted radio's manual with AI, from text or photos
 - Download the Gerbers, KiCad project, schematic and parts list
@@ -54,7 +55,7 @@ Two real manuals were also tried with both models. The Japanese Kenwood TS-450/6
 
 ## Development
 
-- `npm test` runs the rule tests and browser tests with a fake AI. Run `npm run build` and `npx playwright install chromium` first.
+- `npm test` runs the rule tests and browser tests with a fake AI. Run `npm run build`, `npm ci --prefix engine` and `npx playwright install chromium` first.
 - `npm run data` rebuilds the board data, schematic SVG and simulation results from `hardware/`.
 - `hardware/` holds the [tscircuit](https://tscircuit.com) source, the netlist and the built circuit. If the circuit changes, rebuild `circuit.json` and `universal.cir` first.
 - Keep the recommended jumpers equal in `lib/radios.ts` and `scripts/generate.mjs`.
@@ -73,6 +74,19 @@ A sentence becomes a new schematic, PCB, parts list and simulation. The AI only 
 2. `engine/sim.mjs` runs ngspice, then checks part limits and the expected behaviour.
 3. `engine/build.mjs` places and routes the board. `draw.mjs` draws the schematic in a classic style. `copper.mjs` and `draw.mjs` read the connections back from the finished drawings and compare them with the circuit.
 4. Any failure goes back to the AI, up to 4 tries in total.
+
+### Changing the board
+
+Parts on a finished board can be dragged, turned with R and moved with the arrow keys. No AI is involved in judging a move:
+
+- `lib/placement.ts` runs in the browser on every move. It names overlaps, parts off the board, covered screw holes and broken isolation.
+- When the parts rest in a possible place, `/api/circuit/[id]/layout` routes the copper again and `engine/copper.mjs` compares it with the circuit. The downloads only change when that passes.
+
+Moving parts never changes the circuit, so the simulation result stays the same. The simulation does not model the copper itself.
+
+### Saved circuits
+
+Each circuit is kept for 30 days in `CIRCUIT_DATA_DIR` (default `.data/circuits`), so it survives a refresh and a restart. Use a folder that survives a redeploy. The browser remembers its own list of circuits. Anyone who has the address of a circuit can open and change it.
 
 Parts: resistor, capacitor, LED, 1N4148, BC547B, NE555, CNY17-4, pin headers and a DB9 socket, 3 to 12 V DC. The DB9 footprint follows the KiCad library. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
 

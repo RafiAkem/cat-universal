@@ -2,11 +2,12 @@
 import { useEffect, useRef } from 'react'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { explore } from '../lib/explore'
 import type { Built } from '../lib/designer'
 import type { Part } from '../lib/circuit'
 
 type Board = Built['board']
-type Api = { light: (on: Record<string, number>) => void; flip: () => void; dispose: () => void }
+type Api = { light: (on: Record<string, number>) => void; flip: () => void; select: (ref: string | null) => void; zoom: (by: number) => void; dispose: () => void }
 const mat = (c: string, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.55, ...o })
 const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o }
 const digits = ['#161616', '#6b3a1e', '#c22d20', '#e8731a', '#f2c418', '#2f8f46', '#2458b8', '#7a3fa0', '#8b9096', '#f4f4f4']
@@ -14,7 +15,7 @@ const digits = ['#161616', '#6b3a1e', '#c22d20', '#e8731a', '#f2c418', '#2f8f46'
 const bands = (ohm: number) => { const e = Math.floor(Math.log10(ohm) + 1e-9) - 1, n = Math.round(ohm / 10 ** e); return [digits[Math.floor(n / 10)], digits[n % 10], e < 0 ? '#d2a640' : digits[e]] }
 const ledColor = { red: '#e5261a', yellow: '#f0b400', green: '#1fae4b', blue: '#2a5fe0', white: '#f2f4f7' }
 
-function build(el: HTMLDivElement, d: Board): Api {
+function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => void): Api {
   const steel = mat('#c9ced3', { metalness: 0.7, roughness: 0.3 }), black = mat('#1d1f22'), gold = mat('#d2a640', { metalness: 0.7, roughness: 0.35 }), copper = mat('#c08a45', { metalness: 0.3 }), white = mat('#f3f6f2')
   const rod = (r: number, l: number, m: T.Material, x: number, z: number) => { const o = mesh(new T.CylinderGeometry(r, r, l, 20), m, x, 0, z); o.rotation.z = Math.PI / 2; return o }
   const up = (r: number, h: number, m: T.Material, x: number, y: number, z: number) => { const o = mesh(new T.CylinderGeometry(r, r, h, 24), m, x, y, z); o.rotation.x = Math.PI / 2; return o }
@@ -61,7 +62,7 @@ function build(el: HTMLDivElement, d: Board): Api {
   for (const [x, y] of d.holes) board.add(up(3, 1.64, gold, x, y, -0.8), up(1.6, 1.7, mat('#e8edf0'), x, y, -0.8))
   const height: Partial<Record<Part['type'], number>> = { resistor: 2.5, diode: 2.2, capacitor: 3.3, led: 3.6, npn: 3.3, ne555: 6.2, optocoupler: 5 }
   for (const q of d.parts) {
-    const g = make(q.p); g.position.set(q.x, q.y, 0); g.rotation.z = (q.r * Math.PI) / 180; board.add(g)
+    const g = make(q.p); g.userData.ref = q.p.ref; g.position.set(q.x, q.y, 0); g.rotation.z = (q.r * Math.PI) / 180; board.add(g)
     const side = q.r % 180 !== 0, n = q.p.type === 'connector' ? (q.p.pins!.length * 2.54) / 2 + 1.4 : (height[q.p.type] ?? 3)
     const elko = q.p.type === 'capacitor' && q.p.value! >= 0.99e-6, off = elko ? 4 : n, l = label(q.p.ref, 5, 2, '#f3f6f2', 80), sideways = side && ['resistor', 'diode', 'capacitor', 'npn'].includes(q.p.type) && !elko
     l.position.set(q.x + (sideways ? off : 0), q.y + (sideways ? 0 : off), 0.12); if (sideways) l.rotation.z = Math.PI / 2; board.add(l)
@@ -69,20 +70,23 @@ function build(el: HTMLDivElement, d: Board): Api {
   const ctl = new OrbitControls(cam, ren.domElement); ctl.enableZoom = false; ctl.enablePan = false; ren.domElement.style.touchAction = 'pan-y'
   let queued = 0; const draw = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; ren.render(scene, cam) }) }
   cam.position.set(0, -60, 100)
-  const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(2, devicePixelRatio)); ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.setLength(2.05 * Math.max(d.h + 8, (d.w + 8) / cam.aspect)); ctl.update(); draw() }
+  const ex = explore({ canvas: ren.domElement, cam, board, ctl, draw, onPick })
+  const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(2, devicePixelRatio)); ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); ex.distance(2.05 * Math.max(d.h + 8, (d.w + 8) / cam.aspect)) }
   const ro = new ResizeObserver(size); ro.observe(el); ctl.addEventListener('change', draw); size()
   return {
     light(on) { for (const [n, m] of Object.entries(lamps)) m.emissiveIntensity = Math.min(1.6, (on[n] ?? 0) / 5); draw() },
-    flip() { board.rotation.y = board.rotation.y ? 0 : Math.PI; draw() },
-    dispose() { ro.disconnect(); cancelAnimationFrame(queued); ctl.dispose(); scene.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose() } }); ren.dispose(); ren.domElement.remove() },
+    flip() { board.rotation.y = board.rotation.y ? 0 : Math.PI; ex.zoom(1) },
+    select: ex.select, zoom: ex.zoom,
+    dispose() { ex.dispose(); ro.disconnect(); cancelAnimationFrame(queued); ctl.dispose(); scene.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose() } }); ren.dispose(); ren.domElement.remove() },
   }
 }
-export default function CircuitBoard({ board, leds }: { board: Board; leds: Record<string, number> }) {
-  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef(leds); latest.current = leds
+export default function CircuitBoard({ board, leds, picked, onPick }: { board: Board; leds: Record<string, number>; picked: string | null; onPick: (ref: string | null) => void }) {
+  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef({ leds, picked, onPick }); latest.current = { leds, picked, onPick }
   useEffect(() => {
-    try { api.current = build(el.current!, board); api.current.light(latest.current) } catch (e) { console.error(e); el.current!.textContent = 'Tampilan 3D tidak didukung di browser ini.' }
+    try { api.current = build(el.current!, board, (r) => latest.current.onPick(r)); api.current.light(latest.current.leds); api.current.select(latest.current.picked) } catch (e) { console.error(e); el.current!.textContent = 'Tampilan 3D tidak didukung di browser ini.' }
     return () => { api.current?.dispose(); api.current = null }
   }, [board])
   useEffect(() => { api.current?.light(leds) }, [leds])
-  return <div className="view"><div ref={el} className="canvas" role="img" aria-label="Papan PCB baru dalam 3D" /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button></div>
+  useEffect(() => { api.current?.select(picked) }, [picked])
+  return <div className="view"><div ref={el} className="canvas" role="img" aria-label="Papan PCB baru dalam 3D" /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>-</button></div></div>
 }

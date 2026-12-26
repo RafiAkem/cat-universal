@@ -1,5 +1,6 @@
 // Builds the schematic, PCB and fabrication files from checked circuit data.
-// Usage: node engine/build.mjs <output dir>, circuit JSON on stdin, result JSON on the last stdout line.
+// Usage: node engine/build.mjs <output dir> [layout JSON], circuit JSON on stdin, result JSON on the last stdout line.
+// With a layout, the parts stay exactly where it puts them and only the copper is made.
 import fs from 'fs'
 import path from 'path'
 import React from 'react'
@@ -14,7 +15,7 @@ import { boardSvg } from './board-svg.mjs'
 import { checkCopper } from './copper.mjs'
 import { checkSchematic } from './schematic.mjs'
 
-const dir = process.argv[2]
+const dir = process.argv[2], fixed = process.argv[3] ? JSON.parse(process.argv[3]) : null
 let input = ''
 for await (const x of process.stdin) input += x
 const c = JSON.parse(input), h = React.createElement, { net, group } = groups(c), iso = isolated(c)
@@ -91,8 +92,8 @@ const mixed = iso && c.parts.find((p) => p.type === 'connector' && new Set(pinsO
 if (mixed) out({ error: `${mixed.ref} mixes both sides of the isolation. Use one connector per side.` })
 else {
   let L, json, copper, problems = []
-  for (let a = 0; a < 5; a++) {
-    L = place(c, 11 + a * 7, 1 + a * 0.8); json = await render(L, a < 3); copper = checkCopper(c, json)
+  for (let a = 0; a < (fixed ? 2 : 5); a++) {
+    L = fixed ? { ...fixed, items: fixed.parts.map((s) => ({ ...s, p: c.parts.find((p) => p.ref === s.ref) })) } : place(c, 11 + a * 7, 1 + a * 0.8); json = await render(L, a < (fixed ? 1 : 3)); copper = checkCopper(c, json)
     const errors = json.filter((e) => /error/.test(e.type) && !/schematic/.test(e.type)).map((e) => String(e.message ?? e.type))
     problems = [...copper.broken.map((n) => `net ${n} is not fully routed or touches another net`), ...errors.slice(0, 3), ...(copper.gap < 0.2 ? [`copper gap ${copper.gap} mm`] : []), ...(iso && copper.barrier < 3 ? [`isolation gap ${copper.barrier} mm`] : [])]
     if (!problems.length) break
@@ -102,7 +103,7 @@ else {
   if (!problems.length) console.error('STAGE draw')
   const sheet = problems.length ? null : drawSchematic(c)
   if (sheet && (sheet.wrong.length || !sheet.svg)) out({ error: 'The schematic could not be drawn correctly: ' + sheet.wrong.join(', ') })
-  else if (problems.length) out({ error: 'The PCB could not be routed cleanly: ' + problems.join('; ').slice(0, 500) })
+  else if (problems.length) out({ error: 'The PCB could not be routed cleanly: ' + problems.join('; ').slice(0, 500), nets: copper.broken.filter((n) => c.nets.some((x) => x.name === n)) })
   else {
     const write = (n, b) => fs.writeFileSync(path.join(dir, n), b), of = (t) => json.filter((e) => e.type === t), r2 = (x) => +x.toFixed(2)
     write('skema.svg', sheet.svg)
@@ -121,8 +122,8 @@ else {
     out({
       board: {
         w: L.w, h: L.h, holes: L.holes.map((q) => q.map(r2)), barrier: iso ? r2(L.barrier) : null, parts: L.items.map((i) => ({ p: i.p, x: r2(i.x), y: r2(i.y), r: i.r })),
-        pads: of('pcb_plated_hole').map((e) => [r2(e.x), r2(e.y)]), vias: of('pcb_via').map((e) => [r2(e.x), r2(e.y)]),
-        traces: copper.wires.map((x) => [r2(x.a[0]), r2(x.a[1]), r2(x.b[0]), r2(x.b[1]), x.layer === 'top' ? 1 : 0, r2(x.width)]),
+        pads: of('pcb_plated_hole').map((e) => [r2(e.x), r2(e.y)]), vias: copper.vias.map((v) => [r2(v[0]), r2(v[1]), v[2]]),
+        traces: copper.wires.map((x) => [r2(x.a[0]), r2(x.a[1]), r2(x.b[0]), r2(x.b[1]), x.layer === 'top' ? 1 : 0, r2(x.width), x.net]),
       },
       gap: copper.gap, isolation: copper.barrier, bom: list, clutter: sheet.messy,
     })

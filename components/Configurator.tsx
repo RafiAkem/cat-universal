@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { jumperInfo, radios, signalName, wireColor, type Jumpers } from '../lib/radios'
+import { board as parts } from '../lib/explain'
+import type { Item } from '../app/page'
+import PartInfo from './PartInfo'
 import ManualReader from './ManualReader'
 import Simulator, { type Run } from './Simulator'
 import type { Result } from '../lib/profile'
@@ -9,7 +12,8 @@ import type { Result } from '../lib/profile'
 const Board = dynamic(() => import('./Board'), { ssr: false, loading: () => <div className="view" /> })
 const cache: Record<string, Record<string, Run>> = {}
 
-export default function Configurator() {
+export default function Configurator({ bom }: { bom: Item[] }) {
+  const [picked, setPicked] = useState<string | null>(null), item = picked ? bom.find((b) => b.refs.includes(picked)) : null
   const [id, setId] = useState(radios[0].id), [reading, setReading] = useState(false), [custom, setCustom] = useState<Result | null>(null)
   const radio = (id === 'custom' && custom?.radio) || radios.find((r) => r.id === id) || radios[0]
   const [jumpers, setJumpers] = useState<Jumpers>(radio.jumpers), [runs, setRuns] = useState<{ id: string; data: Record<string, Run> } | null>(null), [live, setLive] = useState<{ key: string; run: Run } | null>(null), [failed, setFailed] = useState(false)
@@ -41,7 +45,8 @@ export default function Configurator() {
       <div hidden={!reading}><ManualReader onBuiltIn={pick} onUse={use} /></div>
       <div hidden={reading}>
       <div className="work">
-        <Board radio={radio} jumpers={jumpers} leds={leds} />
+        <div className="stage"><Board radio={radio} jumpers={jumpers} leds={leds} picked={picked} onPick={setPicked} />
+          <PartInfo refs={Object.keys(parts)} onPick={setPicked} info={picked && parts[picked] ? { ref: picked, name: item?.part ?? '', note: item?.note ?? '', what: parts[picked][0], purpose: parts[picked][1] } : null} /></div>
         <div className="setup">
           <h2>Kabel P1 ke P2</h2><p className="mut">{radio.plug}</p>
           <table className="pins"><thead><tr><th>P1</th><th>P2</th><th>Di radio</th></tr></thead><tbody>{radio.patch.map((p) => <tr key={p.pin}><td><i style={{ background: wireColor[p.from] }} />{signalName[p.from]}</td><td>Pin {p.pin}</td><td>{p.note}</td></tr>)}</tbody></table>

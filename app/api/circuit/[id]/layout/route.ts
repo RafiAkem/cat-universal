@@ -1,0 +1,36 @@
+// Re-routes a finished board after the user moved parts. The downloads only change when the new board passes every check.
+import { mkdirSync, readdirSync, renameSync, rmSync } from 'fs'
+import path from 'path'
+import { isError, run, type Built } from '../../../../../lib/designer'
+import { findJob, jobs, root, saveJob } from '../../../../../lib/jobs'
+import { allow, fail, readJson } from '../../../../../lib/limit'
+import { checkPlacement, holesOf, readLayout } from '../../../../../lib/placement'
+
+let active: { id: string; stop: AbortController; done: Promise<unknown> } | null = null
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params, raw = await readJson(req, 10_000), job = findJob(id)
+  if (job?.state !== 'done') return fail('Hasil ini sudah dihapus. Buat lagi dari awal.', 404)
+  const { circuit, built } = job.result, layout = readLayout(circuit, raw)
+  if (!layout) return fail('Susunan papan tidak valid.', 400)
+  const problems = checkPlacement(circuit, built.board.barrier, layout)
+  if (problems.length) return fail(problems[0].text, 422)
+  if (!allow(req, 'layout', 240, 3_600_000)) return fail('Batas ubah papan per jam tercapai. Coba lagi nanti.', 403)
+  // A newer move of the same board replaces the one still being routed
+  while (active?.id === id) { active.stop.abort(); await active.done }
+  // Routing needs about 450 MB, so it waits for any other board
+  if (active || [...jobs.values()].some((j) => j.state === 'busy')) return fail('Server sedang mengerjakan papan lain.', 429)
+  const dir = path.join(root, id), next = path.join(dir, 'next'), stop = new AbortController()
+  const work = (async () => {
+    rmSync(next, { recursive: true, force: true }); mkdirSync(next)
+    const made = await run<Built>('build.mjs', [next, JSON.stringify({ ...layout, barrier: built.board.barrier, holes: holesOf(layout.w, layout.h) })], circuit, 60_000, undefined, stop.signal)
+    if (isError(made)) return Response.json({ error: 'Jalur tembaga belum bisa dibuat dengan susunan ini.', nets: made.nets ?? [] }, { status: 422 })
+    for (const f of readdirSync(next)) renameSync(path.join(next, f), path.join(dir, f))
+    saveJob(id, { ...job, result: { ...job.result, built: made } })
+    return Response.json({ built: made })
+  })().catch((e) => { if (stop.signal.aborted) return fail('Diganti susunan yang lebih baru.', 409); console.error(e); return Response.json({ error: 'Jalur tembaga belum bisa dibuat dengan susunan ini.', nets: [] }, { status: 422 }) })
+    .finally(() => { rmSync(next, { recursive: true, force: true }); active = null })
+  active = { id, stop, done: work }
+  req.signal.addEventListener('abort', () => stop.abort())
+  return work
+}

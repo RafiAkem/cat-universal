@@ -8,6 +8,7 @@ import { Tracker } from './progress.ts'
 
 export type Check = Circuit['expect'][number] & { pass: boolean; low: number; high: number }
 export type Sim = { end: number; limits: string[]; checks: Check[]; traces: { name: string; unit: 'V' | 'mA'; data: number[] }[] }
+/** Each trace is [x1, y1, x2, y2, top, width, net index] and each via [x, y, net index]. */
 export type Built = {
   board: { w: number; h: number; holes: number[][]; barrier: number | null; parts: { p: Part; x: number; y: number; r: number }[]; pads: number[][]; vias: number[][]; traces: number[][] }
   gap: number; clutter: number; isolation: number | null; bom: { name: string; note: string; refs: string[]; purpose: string[]; part: Part }[]
@@ -89,16 +90,16 @@ async function ask(messages: { role: string; content: string }[], onText: (t: st
   throw new AiError(status === 401 || status === 403 ? 'API key AI ditolak.' : status === 402 ? 'Saldo AI habis.' : status === 429 ? 'AI sedang penuh. Coba lagi sebentar.' : status ? 'AI sedang bermasalah. Coba lagi sebentar.' : 'AI tidak menjawab. Coba lagi sebentar.')
 }
 /** Runs an engine script. Its last stdout line is JSON. The AI key is not passed on. */
-function run<T>(script: string, args: string[], input: unknown, ms: number, onNote: (s: string) => void = () => {}): Promise<T | { error: string }> {
+export function run<T>(script: string, args: string[], input: unknown, ms: number, onNote: (s: string) => void = () => {}, signal?: AbortSignal): Promise<T | { error: string; nets?: string[] }> {
   return new Promise((resolve, reject) => {
-    const p = spawn('node', [['engine', script].join('/'), ...args], { cwd: process.cwd(), timeout: ms, env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'production', NODE_NO_WARNINGS: '1' } as NodeJS.ProcessEnv })
+    const p = spawn('node', [['engine', script].join('/'), ...args], { cwd: process.cwd(), timeout: ms, signal, env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'production', NODE_NO_WARNINGS: '1' } as NodeJS.ProcessEnv })
     let out = '', err = ''
     p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { err = (err + d).slice(-2000); onNote(String(d)) }); p.stdin.on('error', () => {}); p.on('error', reject)
-    p.on('close', (code) => { const last = out.trim().split('\n').pop() ?? ''; if (code === 0 && last[0] === '{') resolve(JSON.parse(last)); else { console.error(script, code, err); reject(new Error(`${script} exit ${code}`)) } })
+    p.on('close', (code) => { const last = out.trim().split('\n').pop() ?? ''; if (code === 0 && last[0] === '{') resolve(JSON.parse(last)); else { if (!signal?.aborted) console.error(script, code, err); reject(new Error(`${script} exit ${code}`)) } })
     p.stdin.end(JSON.stringify(input))
   })
 }
-const isError = (x: object): x is { error: string } => 'error' in x
+export const isError = (x: object): x is { error: string; nets?: string[] } => 'error' in x
 
 export async function design(request: string, dir: string, track = new Tracker(), tries = 4): Promise<Design> {
   const messages = [{ role: 'system', content: system }, { role: 'user', content: `<request>\n${request}\n</request>` }]

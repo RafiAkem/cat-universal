@@ -8,7 +8,7 @@ export function checkCopper(c, json) {
   const pad = Object.fromEntries(of('pcb_port').map((e) => [e.pcb_port_id, port[e.source_port_id]]))
   const pinName = ([r, n]) => `${r}.${pinsOf(c.parts.find((p) => p.ref === r))[n - 1]}`
   // Every shape is a set of rounded segments [a, b, width]. Rectangles use their outline and diagonals.
-  const shapes = [], add = (layer, segs, pin) => shapes.push({ layer, segs, pin })
+  const shapes = [], add = (layer, segs, pin, via) => shapes.push({ layer, segs, pin, via })
   const dot = (e, d) => [[[e.x, e.y], [e.x, e.y], d]]
   for (const e of of('pcb_plated_hole')) {
     const w = e.rect_pad_width ?? e.outer_width ?? e.outer_diameter, h = e.rect_pad_height ?? e.outer_height ?? e.outer_diameter, t = ((e.rect_ccw_rotation ?? e.ccw_rotation ?? 0) * Math.PI) / 180
@@ -17,7 +17,7 @@ export function checkCopper(c, json) {
     if (e.rect_pad_width) { const k = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)]; segs = [...k.map((p, i) => [p, k[(i + 1) % 4], 0]), [k[0], k[2], 0], [k[1], k[3], 0]] }
     add('*', segs, pinName(pad[e.pcb_port_id]))
   }
-  for (const e of of('pcb_via')) add('*', dot(e, e.outer_diameter))
+  for (const e of of('pcb_via')) add('*', dot(e, e.outer_diameter), undefined, [e.x, e.y])
   for (const e of of('pcb_trace')) for (let i = 1; i < e.route.length; i++) {
     const a = e.route[i - 1], b = e.route[i]
     if (a.route_type === 'wire' && b.route_type === 'wire' && a.layer === b.layer) add(a.layer, [[[a.x, a.y], [b.x, b.y], a.width]])
@@ -57,6 +57,8 @@ export function checkCopper(c, json) {
     shapes.forEach((_, i) => { const g = areaGap[k][i], n = netOf[find(i)]; if (n === touched[0] || g === Infinity) return; if (g < gap) gap = g; if (iso && n && group(n) !== group(touched[0]) && g < barrier) barrier = g })
     areas.slice(0, k).forEach((B) => { if (B.layer !== A.layer) return; const g = distance(A, B); if (g < gap) gap = g; if (iso && g < barrier) barrier = g })
   })
-  const wires = shapes.filter((x) => x.layer !== '*').map((x) => ({ a: x.segs[0][0], b: x.segs[0][1], width: x.segs[0][2], layer: x.layer }))
-  return { broken, gap: +gap.toFixed(3), barrier: iso ? +barrier.toFixed(2) : null, wires }
+  // The net index lets the editor hide copper that belongs to a moved part
+  const netAt = (i) => c.nets.findIndex((n) => n.name === netOf[find(i)]), vias = shapes.flatMap((x, i) => (x.via ? [[...x.via, netAt(i)]] : []))
+  const wires = shapes.map((x, i) => ({ ...x, net: netAt(i) })).filter((x) => x.layer !== '*').map((x) => ({ net: x.net, a: x.segs[0][0], b: x.segs[0][1], width: x.segs[0][2], layer: x.layer }))
+  return { broken, gap: +gap.toFixed(3), barrier: iso ? +barrier.toFixed(2) : null, wires, vias }
 }

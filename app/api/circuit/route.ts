@@ -3,11 +3,11 @@ import { randomUUID } from 'crypto'
 import path from 'path'
 import { AiError } from '../../../lib/ai'
 import { design, Refused } from '../../../lib/designer'
-import { jobs, root } from '../../../lib/jobs'
+import { jobs, KEEP_DAYS, root, saveJob } from '../../../lib/jobs'
 import { Tracker } from '../../../lib/progress'
 import { allow, fail, readJson, withinDailyBudget } from '../../../lib/limit'
 
-const KEEP_MS = 6 * 3_600_000
+const KEEP_MS = KEEP_DAYS * 24 * 3_600_000
 function clean() {
   mkdirSync(root, { recursive: true })
   for (const d of readdirSync(root)) if (jobs.get(d)?.state !== 'busy' && Date.now() - statSync(path.join(root, d)).mtimeMs > KEEP_MS) { rmSync(path.join(root, d), { recursive: true, force: true }); jobs.delete(d) }
@@ -21,12 +21,12 @@ export async function POST(req: Request) {
   if (!withinDailyBudget(Number(process.env.CIRCUIT_DAILY_LIMIT) || 30, 'circuit')) return fail('Jatah rangkaian hari ini sudah habis. Coba lagi besok.', 429)
   clean()
   const id = randomUUID(), dir = path.join(root, id); mkdirSync(dir)
-  const track = new Tracker(); jobs.set(id, { state: 'busy', text, track })
+  const track = new Tracker(); saveJob(id, { state: 'busy', text, track })
   design(text, dir, track)
-    .then((result) => jobs.set(id, { state: 'done', text, result }))
+    .then((result) => saveJob(id, { state: 'done', text, result }))
     .catch((e) => {
       if (!(e instanceof Refused || e instanceof AiError)) console.error(e)
-      jobs.set(id, { state: 'failed', text, refused: e instanceof Refused, error: e instanceof Refused || e instanceof AiError ? e.message : 'Terjadi kesalahan di server.' })
+      saveJob(id, { state: 'failed', text, refused: e instanceof Refused, error: e instanceof Refused || e instanceof AiError ? e.message : 'Terjadi kesalahan di server.' })
     })
   return Response.json({ id })
 }
