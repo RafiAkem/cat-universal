@@ -6,7 +6,7 @@
     "build": "next build",
     "data": "node scripts/board.mjs && node scripts/schematic.mjs && node scripts/generate.mjs",
     "fetch:ngspice": "curl -sL https://jscdn.tscircuit.com/@tscircuit/eecircuit-engine/1.7.13/+esm -o hardware/ngspice.mjs",
-    "test": "node --test scripts/profile.test.ts scripts/circuit.test.ts scripts/progress.test.ts && node scripts/test.mjs",
+    "test": "node --test scripts/profile.test.ts scripts/circuit.test.ts scripts/progress.test.ts scripts/placement.test.ts scripts/storage.test.ts scripts/whatif.test.ts && node scripts/test.mjs && node scripts/builder.test.mjs",
     "start": "next start",
     "eval:circuits": "node --env-file=.env.local scripts/eval-circuits.ts",
     "eval": "node --env-file=.env.local scripts/eval.ts"

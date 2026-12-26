@@ -2,10 +2,11 @@
 import { useEffect, useRef } from 'react'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { explore } from '../lib/explore'
 import { wireColor, type Jumpers, type Radio } from '../lib/radios'
 
 type Data = { parts: { n: string; x: number; y: number; r: number }[]; pads: { p: string; x: number; y: number }[]; traces: number[][][]; vias: number[][] }
-type Api = { set: (r: Radio, j: Jumpers) => void; led: (tx: boolean, rx: boolean, ptt: boolean) => void; flip: () => void }
+type Api = { set: (r: Radio, j: Jumpers) => void; led: (tx: boolean, rx: boolean, ptt: boolean) => void; flip: () => void; select: (ref: string | null) => void; zoom: (by: number) => void }
 
 const mat = (c: string, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.55, ...o })
 const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o }
@@ -15,7 +16,7 @@ const bands: Record<string, string[]> = {
 }
 const value: Record<string, string> = { R1: '4.7k', R2: '390', R3: '2.2k', R4: '10k', R5: '4.7k', R6: '10k', R7: '4.7k', R8: '47k', R9: '100k', R10: '2.2k', R11: '1k', R12: '1k', R13: '4.7k', R14: '10k', R15: '4.7k', R16: '10k', R17: '390' }
 
-function build(el: HTMLDivElement, d: Data): Api & { dispose: () => void } {
+function build(el: HTMLDivElement, d: Data, onPick: (ref: string | null) => void): Api & { dispose: () => void } {
   const steel = mat('#c9ced3', { metalness: 0.7, roughness: 0.3 }), black = mat('#1d1f22'), gold = mat('#d2a640', { metalness: 0.7, roughness: 0.35 })
   const rod = (r: number, l: number, m: T.Material, x: number, z: number) => { const o = mesh(new T.CylinderGeometry(r, r, l, 20), m, x, 0, z); o.rotation.z = Math.PI / 2; return o }
   const up = (r: number, h: number, m: T.Material, x: number, y: number, z: number) => { const o = mesh(new T.CylinderGeometry(r, r, h, 24), m, x, y, z); o.rotation.x = Math.PI / 2; return o }
@@ -61,7 +62,7 @@ function build(el: HTMLDivElement, d: Data): Api & { dispose: () => void } {
   for (const p of d.pads) board.add(up(0.85, 1.9, gold, p.x, p.y, -0.8)); for (const v of d.vias) board.add(up(0.4, 1.9, gold, v[0], v[1], -0.8))
   const at = (n: string) => d.pads.find((p) => p.p === n)!
   for (const p of d.parts) {
-    const g = make(p.n); g.position.set(p.x, p.y, 0); g.rotation.z = (p.r * Math.PI) / 180; board.add(g)
+    const g = make(p.n); g.userData.ref = p.n; g.position.set(p.x, p.y, 0); g.rotation.z = (p.r * Math.PI) / 180; board.add(g)
     if (p.n[0] === 'U') silk(p.n, p.x + (p.n < 'U3' ? 0 : 0), p.y + (p.n < 'U3' ? 6.4 : 5.2)); else if (/^(P1|P2|J1|J2)$/.test(p.n)) silk(p.n, p.x, p.y + (p.n === 'J1' ? 9 : 11.7)); else if (p.n.startsWith('JP')) silk(p.n, p.x, p.y - 2.9)
   }
   for (const [n, a] of [['JP1.N', 'N'], ['JP1.I', 'I'], ['JP2.N', 'N'], ['JP2.I', 'I']]) silk(a, at(n).x, at(n).y + 2.6, 5)
@@ -72,7 +73,8 @@ function build(el: HTMLDivElement, d: Data): Api & { dispose: () => void } {
   const ctl = new OrbitControls(cam, ren.domElement); ctl.enableZoom = false; ctl.enablePan = false; ren.domElement.style.touchAction = 'pan-y'
   let queued = 0; const draw = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; ren.render(scene, cam) }) }
   cam.position.set(0, -70, 120)
-  const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(2, devicePixelRatio)); ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.setLength(142 * Math.max(1, 1.5 / cam.aspect)); ctl.update(); draw() }
+  const ex = explore({ canvas: ren.domElement, cam, board, ctl, draw, onPick })
+  const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(2, devicePixelRatio)); ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); ex.distance(142 * Math.max(1, 1.5 / cam.aspect)) }
   const ro = new ResizeObserver(size); ro.observe(el); ctl.addEventListener('change', draw); size()
   return {
     set(r, j) {
@@ -87,19 +89,21 @@ function build(el: HTMLDivElement, d: Data): Api & { dispose: () => void } {
       draw()
     },
     led(tx, rx, ptt) { for (const [n, on] of [['U1', tx], ['U2', rx], ['U3', ptt]] as const) leds[n].material.color.set(on ? '#ff3b2f' : '#3a2020'); draw() },
-    flip() { board.rotation.y = board.rotation.y ? 0 : Math.PI; draw() },
-    dispose() { ro.disconnect(); cancelAnimationFrame(queued); ctl.dispose(); ren.dispose(); ren.domElement.remove() },
+    flip() { board.rotation.y = board.rotation.y ? 0 : Math.PI; ex.zoom(1) },
+    select: ex.select, zoom: ex.zoom,
+    dispose() { ex.dispose(); ro.disconnect(); cancelAnimationFrame(queued); ctl.dispose(); ren.dispose(); ren.domElement.remove() },
   }
 }
 
-export default function Board({ radio, jumpers, leds }: { radio: Radio; jumpers: Jumpers; leds: [boolean, boolean, boolean] }) {
-  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef({ radio, jumpers, leds }); latest.current = { radio, jumpers, leds }
+export default function Board({ radio, jumpers, leds, picked, onPick }: { radio: Radio; jumpers: Jumpers; leds: [boolean, boolean, boolean]; picked: string | null; onPick: (ref: string | null) => void }) {
+  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef({ radio, jumpers, leds, picked, onPick }); latest.current = { radio, jumpers, leds, picked, onPick }
   useEffect(() => {
     let off = false, made: ReturnType<typeof build> | null = null
-    fetch('data/board.json').then((r) => r.json()).then((d) => { if (off || !el.current) return; try { made = build(el.current, d) } catch { el.current.textContent = 'Tampilan 3D tidak didukung di browser ini.'; return } api.current = made; made.set(latest.current.radio, latest.current.jumpers); made.led(...latest.current.leds) })
+    fetch('data/board.json').then((r) => r.json()).then((d) => { if (off || !el.current) return; try { made = build(el.current, d, (r) => latest.current.onPick(r)) } catch { el.current.textContent = 'Tampilan 3D tidak didukung di browser ini.'; return } api.current = made; made.set(latest.current.radio, latest.current.jumpers); made.led(...latest.current.leds); made.select(latest.current.picked) })
     return () => { off = true; made?.dispose(); api.current = null }
   }, [])
   useEffect(() => { api.current?.set(radio, jumpers) }, [radio, jumpers])
   useEffect(() => { api.current?.led(...leds) }, [leds[0], leds[1], leds[2]])
-  return <div className="view"><div ref={el} className="canvas" role="img" aria-label={`Papan dengan setting ${radio.name}`} /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button></div>
+  useEffect(() => { api.current?.select(picked) }, [picked])
+  return <div className="view"><div ref={el} className="canvas" role="img" aria-label={`Papan dengan setting ${radio.name}`} /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>-</button></div></div>
 }

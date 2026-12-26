@@ -1,6 +1,6 @@
 // Places parts on the board by simulated annealing: short wires, no overlaps, connectors on the edges.
 // With isolation, each side keeps to its half and optocouplers sit on the barrier.
-import { groups, isolated, pinsOf } from '../lib/circuit.ts'
+import { caseOf, groups, isolated, isOpto, pinsOf } from '../lib/circuit.ts'
 
 const P = 2.54
 export const isElko = (p) => p.type === 'capacitor' && p.value >= 0.99e-6
@@ -10,14 +10,21 @@ export const DB9 = { edge: 6.17, holes: [[-12.5, 2.95], [12.5, 2.95]], pads: [..
 export function geometry(p) {
   const two = (x) => [[-x / 2, 0], [x / 2, 0]]
   const dip = (k) => Array.from({ length: 2 * k }, (_, i) => (i < k ? [-3.81, ((k - 1) / 2 - i) * P] : [3.81, (i - k - (k - 1) / 2) * P]))
-  switch (p.type) {
+  switch (caseOf(p)) {
     case 'resistor': return { pads: two(10.16), w: 13, h: 5.8 }
-    case 'diode': return { pads: two(7.62), w: 10.6, h: 6.4 }
-    case 'capacitor': return isElko(p) ? { pads: two(2.5), w: 8.4, h: 10 } : { pads: two(5), w: 8, h: 6.6 }
+    // DO-41, for diodes up to 1 A
+    case 'power': return { pads: two(10.16), w: 13.4, h: 7 }
+    case 'glass': return { pads: two(7.62), w: 10.6, h: 6.4 }
+    case 'can': return { pads: two(2.5), w: 8.4, h: 10 }
+    case 'disc': return { pads: two(5), w: 8, h: 6.6 }
     case 'led': return { pads: two(P), w: 8.6, h: 9.4 }
-    case 'npn': return { pads: [[-P, 0], [0, 0], [P, 0]], w: 8.8, h: 9 }
-    case 'ne555': return { pads: dip(4), w: 11, h: 12.4 }
-    case 'optocoupler': return { pads: dip(3), w: 11, h: 10 }
+    case 'to92': return { pads: [[-P, 0], [0, 0], [P, 0]], w: 8.8, h: 9 }
+    case 'dip8': return { pads: dip(4), w: 11, h: 12.4 }
+    // Bourns 3296W, screw on top
+    case 'trimmer': return { pads: [[P, 0], [0, 0], [-P, 0]], w: 11.4, h: 9.4 }
+    // 6 x 6 mm push button: legs on one line are joined inside
+    case 'button': return { pads: [[-3.25, 2.25], [3.25, 2.25], [-3.25, -2.25], [3.25, -2.25]], w: 10, h: 10.6 }
+    case 'dip6': return { pads: dip(3), w: 11, h: 10 }
     default: { if (p.style === 'db9') return { pads: DB9.pads, w: 32, h: 12.34 }; const k = p.pins.length; return { pads: Array.from({ length: k }, (_, i) => [(i - (k - 1) / 2) * P, 0]), w: k * P + 2, h: 10.5 } }
   }
 }
@@ -28,9 +35,9 @@ const snap = (v) => Math.round(v / 1.27) * 1.27
 export const STRIP = 6
 export function place(c, seed, gap) {
   const R = random(seed), iso = isolated(c), { net, group } = groups(c)
-  const isOpto = (i) => iso && i.p.type === 'optocoupler'
-  const leftGroup = iso ? group(net[c.parts.find((p) => p.type === 'optocoupler').ref + '.A']) : null
-  const side = (p) => { if (!iso || p.type === 'optocoupler') return 0; const n = pinsOf(p).map((x) => net[`${p.ref}.${x}`]).find(Boolean); return group(n) === leftGroup ? -1 : 1 }
+  const middle = (i) => iso && isOpto(i.p)
+  const leftGroup = iso ? group(net[c.parts.find(isOpto).ref + '.A']) : null
+  const side = (p) => { if (!iso || isOpto(p)) return 0; const n = pinsOf(p).map((x) => net[`${p.ref}.${x}`]).find(Boolean); return group(n) === leftGroup ? -1 : 1 }
   const items = c.parts.map((p) => ({ p, g: geometry(p), x: 0, y: 0, r: 0, side: side(p), edge: 0 }))
   const area = items.reduce((a, i) => a + (i.g.w + gap) * (i.g.h + gap), 0), W = Math.max(34, Math.sqrt(area * 2.1 * 1.35)), H = Math.max(24, W / 1.35)
   const count = { '-1': 0, 1: 0 }
@@ -38,8 +45,8 @@ export function place(c, seed, gap) {
   const dims = (i) => (i.r % 180 ? [i.g.h + gap, i.g.w + gap] : [i.g.w + gap, i.g.h + gap])
   const put = (i) => {
     if (i.edge) { i.x = i.edge * (W / 2 - (i.p.style === 'db9' ? 6 : 3)); i.y = snap((R() - 0.5) * (H - dims(i)[1])); return }
-    if (isOpto(i)) { i.x = 0; i.r = group(net[i.p.ref + '.A']) === leftGroup ? 0 : 180; i.y = snap((R() - 0.5) * H * 0.8); return }
-    if (i.p.type !== 'ne555') i.r = [0, 90, 180, 270][Math.floor(R() * 4)]
+    if (middle(i)) { i.x = 0; i.r = group(net[i.p.ref + '.A']) === leftGroup ? 0 : 180; i.y = snap((R() - 0.5) * H * 0.8); return }
+    if (caseOf(i.p) !== 'dip8') i.r = [0, 90, 180, 270][Math.floor(R() * 4)]
     i.x = snap(i.side ? i.side * (6 + R() * (W / 2 - 10)) : (R() - 0.5) * W); i.y = snap((R() - 0.5) * H)
   }
   items.forEach(put)
@@ -64,10 +71,10 @@ export function place(c, seed, gap) {
   for (let k = 0; k < n; k++) {
     const T = 60 * (1 - k / n) ** 2 + 0.05, i = items[Math.floor(R() * items.length)], old = [i.x, i.y, i.r], roll = R()
     let j = null, oldJ
-    if (i.edge || isOpto(i)) i.y = snap(i.y + (R() - 0.5) * 14)
+    if (i.edge || middle(i)) i.y = snap(i.y + (R() - 0.5) * 14)
     else if (roll < 0.15) {
       j = items[Math.floor(R() * items.length)]
-      if (j === i || j.edge || isOpto(j) || j.side !== i.side) j = null
+      if (j === i || j.edge || middle(j) || j.side !== i.side) j = null
       else { oldJ = [j.x, j.y]; [i.x, j.x] = [j.x, i.x]; [i.y, j.y] = [j.y, i.y] }
     } else if (roll < 0.75) { const z = 2 + 18 * (1 - k / n); i.x = snap(i.x + (R() - 0.5) * z); i.y = snap(i.y + (R() - 0.5) * z) } else put(i)
     const q = cost()

@@ -9,6 +9,7 @@ One isolated CAT interface board for Kenwood, Yaesu and Icom radios, plus a web 
 ## What it does
 
 - Pick a radio and see the patch wires and jumpers on a 3D board
+- Tap any part on the 3D board to see what it is and what it does
 - Change a jumper and see whether the data still gets through, using ngspice results
 - Read an unlisted radio's manual with AI, from text or photos
 - Download the Gerbers, KiCad project, schematic and parts list
@@ -54,7 +55,7 @@ Two real manuals were also tried with both models. The Japanese Kenwood TS-450/6
 
 ## Development
 
-- `npm test` runs the rule tests and browser tests with a fake AI. Run `npm run build` and `npx playwright install chromium` first.
+- `npm test` runs the rule tests and browser tests with a fake AI. Run `npm run build`, `npm ci --prefix engine` and `npx playwright install chromium` first.
 - `npm run data` rebuilds the board data, schematic SVG and simulation results from `hardware/`.
 - `hardware/` holds the [tscircuit](https://tscircuit.com) source, the netlist and the built circuit. If the circuit changes, rebuild `circuit.json` and `universal.cir` first.
 - Keep the recommended jumpers equal in `lib/radios.ts` and `scripts/generate.mjs`.
@@ -74,6 +75,34 @@ A sentence becomes a new schematic, PCB, parts list and simulation. The AI only 
 3. `engine/build.mjs` places and routes the board. `draw.mjs` draws the schematic in a classic style. `copper.mjs` and `draw.mjs` read the connections back from the finished drawings and compare them with the circuit.
 4. Any failure goes back to the AI, up to 4 tries in total.
 
-Parts: resistor, capacitor, LED, 1N4148, BC547B, NE555, CNY17-4, pin headers and a DB9 socket, 3 to 12 V DC. The DB9 footprint follows the KiCad library. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
+### Trying the circuit
+
+The page of a finished circuit is a small lab. Every change is a new ngspice run through `/api/circuit/[id]/simulate`:
+
+- Hold an input on or off, change a supply voltage, or tap a resistor or capacitor and change its value.
+- The copper on the 3D board is coloured by voltage, LEDs light with their current, and an overloaded part gets a red frame with the reason.
+- The tolerance test repeats the circuit about 24 times with parts that differ from their printed values: resistors 5%, large capacitors 20%, small ones 10%, and the spread of LED voltage, transistor gain and optocoupler transfer. Supplies stay exact.
+- New values can be saved when they pass. The schematic, PCB, parts list and files are then made again.
+
+Models are typical ones. Heat, copper resistance and radio interference are not simulated.
+
+### Changing the board
+
+Parts on a finished board can be dragged, turned with R and moved with the arrow keys. No AI is involved in judging a move:
+
+- `lib/placement.ts` runs in the browser on every move. It names overlaps, parts off the board, covered screw holes and broken isolation.
+- When the parts rest in a possible place, `/api/circuit/[id]/layout` routes the copper again and `engine/copper.mjs` compares it with the circuit. The downloads only change when that passes.
+
+When a layout fails, the user can ask the AI helper. `lib/suggest.ts` first works out changes that already pass the placement rules. The AI (`lib/helper.ts`) then explains the problem in plain words and picks one of them, so it cannot suggest an impossible move. Applied changes still go through routing and the copper check. Without the AI, or above `HELP_DAILY_LIMIT`, the user gets the automatic suggestion alone. The helper uses the same model as the circuit builder.
+
+Moving parts never changes the circuit, so the simulation result stays the same.
+
+### Saved circuits
+
+Each circuit is kept for 30 days in `CIRCUIT_DATA_DIR` (default `.data/circuits`), so it survives a refresh and a restart. Use a folder that survives a redeploy. The browser remembers its own list of circuits. Anyone who has the address of a circuit can open and change it.
+
+Parts, up to 30 per board at 3 to 12 V DC: resistor, capacitor, trimmer (3296W), LED, diodes 1N4148, 1N5819, 1N4007 and BZX55C zeners, transistors BC547B and BC557B, MOSFET 2N7000, NE555, LM358, regulator 78L05, optocouplers CNY17-4 and 6N137, a 6 x 6 mm push button, pin headers and a DB9 socket. The DB9 footprint follows the KiCad library. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
+
+To add a part: `lib/circuit.ts` (pins, rules, `caseOf`), `engine/sim.mjs` (model, limits, tolerance), `engine/symbols.mjs`, the footprint in `engine/place.mjs` and `engine/build.mjs` when the case is new, `components/CircuitBoard.tsx`, `lib/explain.ts`, the catalogue in `lib/designer.ts`, and a circuit in `eval/circuits.json`. A test fails when a part has no test circuit.
 
 `engine/` has its own dependencies: run `npm ci --prefix engine`. It needs about 450 MB of memory, so the server makes one design at a time. `CIRCUIT_AI_*` in `.env.example` selects a separate model for this page. `npm run eval:circuits` tests live requests with the AI.
