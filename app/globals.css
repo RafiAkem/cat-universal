@@ -122,8 +122,22 @@ th,td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-alig
 .pins td:nth-child(-n+2){white-space:nowrap}
 .pins td:nth-child(2){font-weight:700}
 
+/* Shared content blocks */
+.sheet{display:block;background:#fff;border:1px solid var(--line);border-radius:var(--r-s);overflow:auto}
+.sheet img{display:block;width:100%;min-width:720px;height:auto}
+.split{display:grid;grid-template-columns:1.5fr 1fr;gap:44px}
+.files{list-style:none;padding:0;margin:0 0 32px}
+.files.big{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.files.big a{display:flex;align-items:center;min-height:3.25rem;padding:8px 18px;margin-bottom:4px;background:#fff;border:1px solid var(--ac);border-radius:var(--r-s);font-weight:600;line-height:1.3;text-decoration:none}
+.files.big a:hover{background:var(--tint)}
+.checks{padding-left:22px;margin:0}
+.checks li{margin-bottom:8px}
+.panel canvas{display:block;width:100%}
+.bar{display:flex;align-items:center;gap:16px;padding:12px 20px;border-block:1px solid var(--line)}
+.bar input{flex:1;min-width:0}
+
 @media(max-width:860px){
-  .work,.split,.facts{grid-template-columns:minmax(0,1fr)}
+  .work,.split{grid-template-columns:minmax(0,1fr)}
   .setup{border-left:0;border-top:1px solid var(--line)}
   .tabs{order:3;flex:1 0 100%}
   .tabs a{flex:1}
@@ -141,17 +155,3 @@ th,td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-alig
   .tabs a{padding:6px 8px}
 }
 @media(prefers-reduced-motion:no-preference){button,.tabs a,.radios label>span{transition:background-color .15s,border-color .15s}}
-
-/* Shared content blocks */
-.sheet{display:block;background:#fff;border:1px solid var(--line);border-radius:var(--r-s);overflow:auto}
-.sheet img{display:block;width:100%;min-width:720px;height:auto}
-.split{display:grid;grid-template-columns:1.5fr 1fr;gap:44px}
-.files{list-style:none;padding:0;margin:0 0 32px}
-.files.big{display:grid;gap:16px}
-.files.big a{display:flex;align-items:center;min-height:3.25rem;padding:8px 18px;margin-bottom:4px;background:#fff;border:1px solid var(--ac);border-radius:var(--r-s);font-weight:600;line-height:1.3;text-decoration:none}
-.files.big a:hover{background:var(--tint)}
-.checks{padding-left:22px;margin:0}
-.checks li{margin-bottom:8px}
-.panel canvas{display:block;width:100%}
-.bar{display:flex;align-items:center;gap:16px;padding:12px 20px;border-block:1px solid var(--line)}
-.bar input{flex:1;min-width:0}
