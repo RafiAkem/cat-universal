@@ -4,6 +4,7 @@ import path from 'path'
 import { AiError } from '../../../lib/ai'
 import { design, Refused } from '../../../lib/designer'
 import { jobs, root } from '../../../lib/jobs'
+import { Tracker } from '../../../lib/progress'
 import { allow, fail, readJson, withinDailyBudget } from '../../../lib/limit'
 
 const KEEP_MS = 6 * 3_600_000
@@ -15,17 +16,17 @@ export async function POST(req: Request) {
   const b = await readJson(req, 10_000), text = typeof b?.text === 'string' ? b.text.trim() : ''
   if (text.length < 8 || text.length > 1500) return fail('Tulis kebutuhan rangkaian, 8 sampai 1500 huruf.', 400)
   // The layout engine needs about 450 MB, so one design runs at a time
-  if ([...jobs.values()].some((j) => j.state === 'busy')) return fail('Sedang membuat rangkaian lain. Coba lagi sebentar.', 429)
+  for (const j of jobs.values()) if (j.state === 'busy') return fail(`Sedang ada rangkaian lain yang dibuat. Coba lagi kira-kira ${Math.max(10, Math.ceil(j.track.view().remaining / 10) * 10)} detik lagi.`, 429)
   if (!allow(req, 'circuit', 10, 3_600_000)) return fail('Batas 10 rangkaian per jam tercapai. Coba lagi nanti.', 429)
   if (!withinDailyBudget(Number(process.env.CIRCUIT_DAILY_LIMIT) || 30, 'circuit')) return fail('Jatah rangkaian hari ini sudah habis. Coba lagi besok.', 429)
   clean()
   const id = randomUUID(), dir = path.join(root, id); mkdirSync(dir)
-  jobs.set(id, { state: 'busy', step: 'design', attempt: 1 })
-  design(text, dir, (step, attempt) => jobs.set(id, { state: 'busy', step, attempt }))
-    .then((result) => jobs.set(id, { state: 'done', result }))
+  const track = new Tracker(); jobs.set(id, { state: 'busy', text, track })
+  design(text, dir, track)
+    .then((result) => jobs.set(id, { state: 'done', text, result }))
     .catch((e) => {
       if (!(e instanceof Refused || e instanceof AiError)) console.error(e)
-      jobs.set(id, { state: 'failed', refused: e instanceof Refused, error: e instanceof Refused || e instanceof AiError ? e.message : 'Terjadi kesalahan di server.' })
+      jobs.set(id, { state: 'failed', text, refused: e instanceof Refused, error: e instanceof Refused || e instanceof AiError ? e.message : 'Terjadi kesalahan di server.' })
     })
   return Response.json({ id })
 }

@@ -99,6 +99,7 @@ else {
     if (process.env.DEBUG_DIR) fs.writeFileSync(path.join(process.env.DEBUG_DIR, 'debug.json'), JSON.stringify(json))
     console.error('layout try', a + 1, problems.join(' | ').slice(0, 500))
   }
+  if (!problems.length) console.error('STAGE draw')
   const sheet = problems.length ? null : drawSchematic(c)
   if (sheet && (sheet.wrong.length || !sheet.svg)) out({ error: 'The schematic could not be drawn correctly: ' + sheet.wrong.join(', ') })
   else if (problems.length) out({ error: 'The PCB could not be routed cleanly: ' + problems.join('; ').slice(0, 500) })

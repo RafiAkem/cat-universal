@@ -4,6 +4,7 @@ import { writeFileSync } from 'fs'
 import path from 'path'
 import { checkRules, circuitSchema, standardize, tidy, type Circuit, type Part } from './circuit.ts'
 import { AiError } from './ai.ts'
+import { Tracker } from './progress.ts'
 
 export type Check = Circuit['expect'][number] & { pass: boolean; low: number; high: number }
 export type Sim = { end: number; limits: string[]; checks: Check[]; traces: { name: string; unit: 'V' | 'mA'; data: number[] }[] }
@@ -12,7 +13,6 @@ export type Built = {
   gap: number; clutter: number; isolation: number | null; bom: { name: string; note: string; refs: string[]; purpose: string[]; part: Part }[]
 }
 export type Design = { circuit: Circuit; sim: Sim; built: Built; attempts: number }
-export type Step = 'design' | 'simulate' | 'layout' | 'repair'
 /** The request cannot be built from this catalogue. The message is for the user. */
 export class Refused extends Error {}
 
@@ -58,37 +58,54 @@ Rules:
 - 555 astable: f = 1.44 / ((R1 + 2 R2) C), R1 from VCC to DISCH, R2 from DISCH to THRES and TRIG joined, C from there to GND.
 - title, summary, purpose, text and notes are in simple Indonesian without dashes as punctuation. The summary says how the circuit works in 1 to 3 sentences, at most 350 characters. The schematic, PCB and simulation are produced from your data, so never say they are missing. Notes state only assumptions the user should confirm, such as a chosen voltage.`
 
-async function ask(messages: { role: string; content: string }[]): Promise<string> {
+/** Reads a streamed chat reply and reports the text so far. */
+async function readStream(r: Response, onText: (t: string) => void): Promise<string> {
+  let text = '', rest = ''
+  const decoder = new TextDecoder(), line = (l: string) => {
+    if (!l.startsWith('data:') || l.includes('[DONE]')) return
+    const j = JSON.parse(l.slice(5)); if (j.error) throw new Error('upstream error in stream')
+    const t = j.choices?.[0]?.delta?.content; if (t) { text += t; onText(text) }
+  }
+  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) { const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n'); rest = lines.pop()!; for (const l of lines) line(l.trim()) }
+  line(rest.trim())
+  return text
+}
+async function ask(messages: { role: string; content: string }[], onText: (t: string) => void): Promise<string> {
   // The designer can use a stronger model than the manual reader
   const own = !!process.env.CIRCUIT_AI_API_KEY, key = own ? process.env.CIRCUIT_AI_API_KEY : process.env.AI_API_KEY
   const base = (own ? process.env.CIRCUIT_AI_BASE_URL : process.env.AI_BASE_URL) ?? 'https://api.nusagate.com/v1', model = (own ? process.env.CIRCUIT_AI_MODEL : process.env.AI_MODEL) ?? 'deepseek-v4.1-flash'
   if (!key) throw new AiError('AI belum aktif. Isi AI_API_KEY di server.')
-  const body = JSON.stringify({ model, messages, max_tokens: 16000, reasoning_effort: 'low' })
-  let r: Response | null = null
+  const body = JSON.stringify({ model, messages, max_tokens: 16000, reasoning_effort: 'low', stream: true })
+  let status = 0
   // One retry covers short upstream outages. Key, balance and rate problems are reported at once.
-  for (let i = 0; i < 2 && !(r && (r.ok || [401, 402, 403, 429].includes(r.status))); i++) r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(100_000) }).catch(() => null)
-  if (!r) throw new AiError('AI tidak menjawab. Coba lagi sebentar.')
-  if (!r.ok) { console.error('AI upstream', r.status); throw new AiError(r.status === 401 || r.status === 403 ? 'API key AI ditolak.' : r.status === 402 ? 'Saldo AI habis.' : r.status === 429 ? 'AI sedang penuh. Coba lagi sebentar.' : 'AI sedang bermasalah. Coba lagi sebentar.') }
-  return String((await r.json().catch(() => null))?.choices?.[0]?.message?.content ?? '')
+  for (let i = 0; i < 2 && ![401, 402, 403, 429].includes(status); i++) {
+    try {
+      const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(100_000) })
+      status = r.status
+      if (r.ok) { const text = await readStream(r, onText); if (text) return text } else await r.body?.cancel()
+    } catch (e) { status = 0; console.error('AI stream', (e as Error).message) }
+  }
+  console.error('AI upstream', status)
+  throw new AiError(status === 401 || status === 403 ? 'API key AI ditolak.' : status === 402 ? 'Saldo AI habis.' : status === 429 ? 'AI sedang penuh. Coba lagi sebentar.' : status ? 'AI sedang bermasalah. Coba lagi sebentar.' : 'AI tidak menjawab. Coba lagi sebentar.')
 }
 /** Runs an engine script. Its last stdout line is JSON. The AI key is not passed on. */
-function run<T>(script: string, args: string[], input: unknown, ms: number): Promise<T | { error: string }> {
+function run<T>(script: string, args: string[], input: unknown, ms: number, onNote: (s: string) => void = () => {}): Promise<T | { error: string }> {
   return new Promise((resolve, reject) => {
     const p = spawn('node', [['engine', script].join('/'), ...args], { cwd: process.cwd(), timeout: ms, env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'production', NODE_NO_WARNINGS: '1' } as NodeJS.ProcessEnv })
     let out = '', err = ''
-    p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { err = (err + d).slice(-2000) }); p.stdin.on('error', () => {}); p.on('error', reject)
+    p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { err = (err + d).slice(-2000); onNote(String(d)) }); p.stdin.on('error', () => {}); p.on('error', reject)
     p.on('close', (code) => { const last = out.trim().split('\n').pop() ?? ''; if (code === 0 && last[0] === '{') resolve(JSON.parse(last)); else { console.error(script, code, err); reject(new Error(`${script} exit ${code}`)) } })
     p.stdin.end(JSON.stringify(input))
   })
 }
 const isError = (x: object): x is { error: string } => 'error' in x
 
-export async function design(request: string, dir: string, onStep: (s: Step, attempt: number) => void = () => {}, tries = 4): Promise<Design> {
+export async function design(request: string, dir: string, track = new Tracker(), tries = 4): Promise<Design> {
   const messages = [{ role: 'system', content: system }, { role: 'user', content: `<request>\n${request}\n</request>` }]
   let why: string[] = []
   for (let i = 1; i <= tries; i++) {
-    onStep(i > 1 ? 'repair' : 'design', i)
-    const reply = await ask(messages)
+    track.enter('think', i)
+    const reply = await ask(messages, (t) => track.reply(t))
     why = []
     let raw: any = null
     try { raw = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)) } catch { why = ['The reply is not one valid JSON object.'] }
@@ -101,14 +118,14 @@ export async function design(request: string, dir: string, onStep: (s: Step, att
       writeFileSync(path.join(dir, `try-${i}.json`), JSON.stringify(circuit))
       why = checkRules(circuit)
       if (!why.length) {
-        onStep('simulate', i)
+        track.enter('simulate')
         const sim = await run<Sim>('sim.mjs', [], circuit, 60_000)
         if (isError(sim)) why = [sim.error]
         else why = [...sim.limits, ...sim.checks.filter((x) => !x.pass).map((x) => `"${x.text}" failed: ${x.target} measured ${x.low} to ${x.high} ${x.unit}, expected ${x.min} to ${x.max}.`)]
         if (!why.length && !isError(sim)) {
-          onStep('layout', i)
-          const built = await run<Built>('build.mjs', [dir], circuit, 150_000)
-          if (!isError(built)) return { circuit, sim, built, attempts: i }
+          track.enter('layout')
+          const built = await run<Built>('build.mjs', [dir], circuit, 150_000, (s) => { if (s.includes('STAGE draw')) track.enter('draw'); else if (s.includes('layout try')) track.again() })
+          if (!isError(built)) { track.finish(); return { circuit, sim, built, attempts: i } }
           why = [built.error]
         }
       }
