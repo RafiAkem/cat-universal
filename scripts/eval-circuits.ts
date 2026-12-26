@@ -25,7 +25,9 @@ const lamp = (d: Design, color: string, f: (x: Expect) => boolean) => d.sim.chec
 const lights = (d: Design, color: string, f: (x: Expect) => boolean) => lamp(d, color, f).some((x) => x.low > 1), dark = (d: Design, color: string, f: (x: Expect) => boolean) => lamp(d, color, f).some((x) => x.high < 0.2)
 // Turning the trimmer to either end must change what an LED does, or it sets nothing
 const turning = (d: Design) => has(d, 'trimmer') && [0, 1].some((position) => {
-  const r = spawnSync('node', ['engine/sim.mjs'], { input: JSON.stringify({ ...d.circuit, parts: d.circuit.parts.map((p) => (p.type === 'trimmer' ? { ...p, position } : p)) }), encoding: 'utf8' }), sim = JSON.parse(r.stdout.trim().split('\n').pop()!) as Design['sim']
+  const r = spawnSync('node', ['engine/sim.mjs'], { input: JSON.stringify({ ...d.circuit, parts: d.circuit.parts.map((p) => (p.type === 'trimmer' ? { ...p, position } : p)) }), encoding: 'utf8', timeout: 20_000 })
+  if (r.status !== 0) throw new Error('the simulation with the trimmer turned did not finish')
+  const sim = JSON.parse(r.stdout.trim().split('\n').pop()!) as Design['sim']
   return sim.checks?.some((x, i) => x.unit === 'mA' && x.pass !== d.sim.checks[i].pass)
 })
 const cases: Record<string, [string, null | ((d: Design) => boolean)]> = {
