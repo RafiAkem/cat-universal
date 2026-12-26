@@ -1,5 +1,5 @@
 import { AiError, extract } from '../../../lib/ai'
-import { allow, fail, readJson } from '../../../lib/limit'
+import { allow, fail, readJson, withinDailyBudget } from '../../../lib/limit'
 import { evaluate, matchBuiltIn } from '../../../lib/profile'
 import { radios } from '../../../lib/radios'
 
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
     if (text.length < 80) return fail('Radio ini belum ada di daftar. Tempel teks atau foto halaman manual tentang konektor CAT.', 422)
   }
   if (!allow(req, 'ai', 10, 3_600_000)) return fail('Batas 10 kali baca per jam tercapai. Coba lagi nanti.', 429)
+  if (!withinDailyBudget(Number(process.env.AI_DAILY_LIMIT) || 100)) return fail('Jatah AI hari ini sudah habis. Coba lagi besok.', 429)
   try {
     // Quotes can only be checked by code when text is the only source
     return Response.json({ result: evaluate(await extract(text, images as string[]), images.length ? null : text) })

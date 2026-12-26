@@ -49,6 +49,7 @@ Measured on 26 December 2026 with `gpt-5.6-luna`: 26 of 26 text runs (13 cases, 
 - `npm run data` rebuilds the board data, schematic SVG and simulation results from `hardware/`.
 - `hardware/` holds the [tscircuit](https://tscircuit.com) source, the netlist and the built circuit. If the circuit changes, rebuild `circuit.json` and `universal.cir` first.
 - Keep the recommended jumpers equal in `lib/radios.ts` and `scripts/generate.mjs`.
+- AI reads are limited to 10 per hour per visitor and `AI_DAILY_LIMIT` per day in total (default 100). Counters reset when the server restarts.
 - Rate limits trust `x-real-ip`, so set that header in your reverse proxy.
 
 ## Credits

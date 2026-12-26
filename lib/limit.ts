@@ -6,6 +6,14 @@ export function allow(req: Request, name: string, max: number, windowMs: number)
   if (recent.length >= max) return false
   hits.set(key, [...recent, now]); return true
 }
+// Caps total spend across all visitors, whatever their IP
+let day = '', used = 0
+export function withinDailyBudget(max: number) {
+  const today = new Date().toISOString().slice(0, 10)
+  if (today !== day) { day = today; used = 0 }
+  if (used >= max) return false
+  used++; return true
+}
 export async function readJson(req: Request, maxBytes: number): Promise<any> {
   const reader = req.body?.getReader(); if (!reader) return null
   const parts: Uint8Array[] = []; let n = 0
