@@ -21,7 +21,8 @@ export const circuitSchema = z.object({
   signals: z.array(z.object({ name: text(30), net: netName, minus: netName, low: z.number().min(0).max(12), high: z.number().min(0).max(12), hz: z.number().min(0.1).max(20000).nullish() })).max(3),
   loads: z.array(z.object({ name: text(60), from: netName, to: netName, ohms: z.number().min(50).max(1e6) })).max(4),
   expect: z.array(z.object({
-    text: text(140), target: z.string().max(20), when: z.object({ signal: text(30), level: z.enum(['high', 'low']) }).nullish(), phase: z.enum(['high', 'low']).nullish(),
+    text: text(140), target: z.string().max(20), // All listed conditions hold at once
+    when: z.preprocess((v) => (v && !Array.isArray(v) ? [v] : v), z.array(z.object({ signal: text(30), level: z.enum(['high', 'low']) })).max(3).nullish()), phase: z.enum(['high', 'low']).nullish(),
     min: z.number(), max: z.number(), unit: z.enum(['V', 'mA', 'Hz']),
   })).min(1).max(8),
   notes: z.array(text(200)).max(5),
@@ -144,8 +145,8 @@ export function checkRules(c: Circuit): string[] {
     if (x.unit === 'mA' && !(p && ['led', 'diode', 'resistor', 'npn', 'optocoupler'].includes(p.type))) e.push(`"${x.text}": unit mA needs a part as target.`)
     if (x.unit === 'Hz' && !names.has(x.target) && p?.type !== 'led') e.push(`"${x.text}": unit Hz needs a net or an LED as target.`)
     if (x.unit === 'Hz' && !(x.min > 0 && x.max <= 20000)) e.push(`"${x.text}": Hz range must be above 0 and at most 20000.`)
-    if (x.when && x.phase) e.push(`"${x.text}": use when or phase, not both.`)
-    if (x.when && !c.signals.some((s) => s.name === x.when!.signal)) e.push(`"${x.text}": unknown signal ${x.when.signal}.`)
+    if (x.when?.length && x.phase) e.push(`"${x.text}": use when or phase, not both.`)
+    for (const w of x.when ?? []) if (!c.signals.some((s) => s.name === w.signal)) e.push(`"${x.text}": unknown signal ${w.signal}.`)
   }
   return [...new Set(e)]
 }

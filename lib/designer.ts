@@ -28,7 +28,7 @@ Otherwise reply:
 "nets":[{"name":NET,"pins":["REF.PIN"]}],
 "signals":[{"name":string,"net":NET,"minus":NET,"low":number,"high":number,"hz":number|null}],
 "loads":[{"name":string,"from":NET,"to":NET,"ohms":number}],
-"expect":[{"text":string,"target":string,"when":{"signal":string,"level":"high"|"low"}|null,"phase":"high"|"low"|null,"min":number,"max":number,"unit":"V"|"mA"|"Hz"}],
+"expect":[{"text":string,"target":string,"when":[{"signal":string,"level":"high"|"low"}]|null,"phase":"high"|"low"|null,"min":number,"max":number,"unit":"V"|"mA"|"Hz"}],
 "notes":[string]}
 
 Catalogue (type, ref prefix, pins):
@@ -49,7 +49,7 @@ Rules:
 - With an optocoupler, both sides must be separate: different grounds, one connector per side, and a supply for each side even when the outside device provides it. State that supply in notes.
 - Buttons and switches are external: bring the contact to a connector and model it as a signal.
 - "signals" become square waves in the simulation. Leave hz null for on/off inputs.
-- "expect" is measured in a SPICE simulation and must prove that the request is met: 1 to 8 checks, including both the on and off state when there is an input. target is a net name for V, a part ref for mA, a net or LED ref for Hz. Voltages are measured against the minus of the same side. Use when only for on/off signals. For something that oscillates by itself, such as a 555 output or its LED, use phase to check its high or low level; never check it without phase or Hz. Use honest limits: about 20 percent around a requested frequency or time, never a range so wide that a broken circuit passes. LED current when off: 0 to 0.1 mA.
+- "expect" is measured in a SPICE simulation and must prove that the request is met: 1 to 8 checks, including both the on and off state when there is an input. target is a net name for V, a part ref for mA, a net or LED ref for Hz. Voltages are measured against the minus of the same side. Use when only for on/off signals. It lists every condition that must hold together: with two inputs, name both and check all four combinations. For something that oscillates by itself, such as a 555 output or its LED, use phase to check its high or low level; never check it without phase or Hz. Use honest limits: about 20 percent around a requested frequency or time, never a range so wide that a broken circuit passes. LED current when off: 0 to 0.1 mA.
 - 555 astable: f = 1.44 / ((R1 + 2 R2) C), R1 from VCC to DISCH, R2 from DISCH to THRES and TRIG joined, C from there to GND.
 - title, summary, purpose, text and notes are in simple Indonesian without dashes as punctuation. The summary says how the circuit works in 1 to 3 sentences. Notes state assumptions the user should confirm, such as a chosen voltage.`
 

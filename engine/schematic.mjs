@@ -7,10 +7,9 @@ export function checkSchematic(c, json) {
   const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.02
   const onEdge = (p, e) => { const x = e.to.x - e.from.x, y = e.to.y - e.from.y, l = x * x + y * y, u = l ? Math.max(0, Math.min(1, ((p.x - e.from.x) * x + (p.y - e.from.y) * y) / l)) : 0; return near(p, { x: e.from.x + u * x, y: e.from.y + u * y }) }
   const traces = of('schematic_trace').map((e) => e.edges), labels = of('schematic_net_label').map((e) => ({ at: e.anchor_position ?? e.center, name: netName[e.source_net_id] ?? e.text }))
-  // Short stubs carry the net name as text beside the wire
+  // Wires can carry the net name as text. The name counts for whichever wire it sits on.
   for (const e of of('schematic_text')) if (e.source_trace_id && Object.values(netName).includes(e.text)) {
-    const i = of('schematic_trace').findIndex((t) => t.source_trace_id === e.source_trace_id && t.edges.some((x) => onEdge(e.position, x)))
-    if (i >= 0) labels.push({ at: e.position, name: e.text })
+    if (traces.some((t) => t.some((x) => onEdge(e.position, x)))) labels.push({ at: e.position, name: e.text })
   }
   const ports = of('schematic_port').filter((e) => pin[e.source_port_id]?.[1]).map((e) => { const [r, n] = pin[e.source_port_id], p = c.parts.find((z) => z.ref === r); return { at: e.center, name: `${r}.${pinsOf(p)[n - 1]}` } })
   const n = traces.length, up = Array.from({ length: n + labels.length + ports.length }, (_, i) => i), find = (i) => (up[i] === i ? i : (up[i] = find(up[i]))), join = (a, b) => { up[find(a)] = find(b) }

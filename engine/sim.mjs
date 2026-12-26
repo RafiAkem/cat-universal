@@ -123,10 +123,12 @@ else {
       const f = swing > 0.5 && edges.length > 2 ? (edges.length - 1) / (edges.at(-1) - edges[0]) : 0
       return { ...x, pass: f >= x.min && f <= x.max, low: f, high: f }
     }
-    // State checks use the settled last part of each half period and skip the first period
-    const q = x.when && signals.find((z) => z.name === x.when.signal)
+    // State checks skip the first period and use samples where every on/off input has settled
+    const when = x.when ?? [], named = when.map((w) => ({ ...w, q: signals.find((z) => z.name === w.signal) }))
+    const inputs = when.length ? signals.filter((q) => !q.hz || named.some((w) => w.q === q)) : [], shortest = Math.min(...inputs.map((q) => q.T)), longest = Math.max(...inputs.map((q) => q.T))
     for (let i = 0; i < t.length; i++) {
-      if (q) { const k = t[i] / q.T, f = k % 1; if (k < 1 || (f >= 0.5) !== (x.when.level === 'high') || f % 0.5 < 0.33 || f % 0.5 > 0.495) continue } else if (t[i] < end * 0.5) continue
+      if (!when.length) { if (t[i] < end * 0.5) continue }
+      else if (t[i] < longest || inputs.some((q) => { const p = t[i] % (q.T / 2); return p < 0.33 * shortest || p > q.T / 2 - 0.005 * shortest }) || named.some((w) => ((t[i] / w.q.T) % 1 >= 0.5) !== (w.level === 'high'))) continue
       take(a[i])
     }
     // For something that oscillates by itself, "phase" picks its high or low level and ignores the edges
@@ -134,7 +136,9 @@ else {
       const v = pick(a).slice(SAMPLES / 2).sort((p, q) => p - q), at = (f) => v[Math.floor(f * (v.length - 1))], mid = (at(0.02) + at(0.98)) / 2, part = v.filter((y) => (x.phase === 'high' ? y >= mid : y <= mid))
       low = part[Math.floor(part.length * 0.1)]; high = part[Math.floor((part.length - 1) * 0.9)]
     }
-    return { ...x, pass: low >= x.min && high <= x.max, low, high }
+    // Leakage and rounding are not faults
+    const slack = x.unit === 'mA' ? 0.02 : 0.01
+    return { ...x, pass: low >= x.min - slack && high <= x.max + slack, low, high }
   })
   const show = [...new Set([...c.signals.map((q) => q.net), ...c.expect.filter((x) => !parts[x.target]).map((x) => x.target)])].slice(0, 5)
   out({

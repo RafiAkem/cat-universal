@@ -33,3 +33,12 @@ test('board is fully routed, isolated and exported', () => {
   for (const f of ['skema.svg', 'pcb.svg', 'gerber.zip', 'kicad.zip', 'komponen.csv']) assert.ok(fs.statSync(path.join(dir, f)).size > 100, f)
   fs.rmSync(dir, { recursive: true })
 })
+test('two inputs are checked together', () => {
+  const at = (a: string, b: string, min: number, max: number) => ({ text: a + b, target: 'LED1', when: [{ signal: 'A', level: a }, { signal: 'B', level: b }], min, max, unit: 'mA' })
+  const c = circuitSchema.parse({ title: 'AND', summary: 'x', supplies: [{ plus: 'VCC', minus: 'GND', volts: 5 }],
+    parts: [{ ref: 'J1', type: 'connector', pins: ['5V', 'A', 'B', 'GND'], purpose: 'x' }, { ref: 'Q1', type: 'npn', purpose: 'x' }, { ref: 'Q2', type: 'npn', purpose: 'x' }, ...[4700, 4700, 330].map((value, i) => ({ ref: 'R' + (i + 1), type: 'resistor', value, purpose: 'x' })), { ref: 'LED1', type: 'led', color: 'green', purpose: 'x' }],
+    nets: [{ name: 'VCC', pins: ['J1.1', 'R3.1'] }, { name: 'A', pins: ['J1.2', 'R1.1'] }, { name: 'B', pins: ['J1.3', 'R2.1'] }, { name: 'GND', pins: ['J1.4', 'Q2.E'] }, { name: 'B1', pins: ['R1.2', 'Q1.B'] }, { name: 'B2', pins: ['R2.2', 'Q2.B'] }, { name: 'MID', pins: ['Q1.E', 'Q2.C'] }, { name: 'LA', pins: ['R3.2', 'LED1.A'] }, { name: 'LK', pins: ['LED1.K', 'Q1.C'] }],
+    signals: ['A', 'B'].map((n) => ({ name: n, net: n, minus: 'GND', low: 0, high: 5 })), loads: [], notes: [],
+    expect: [at('high', 'high', 3, 15), at('high', 'low', 0, 0.1), at('low', 'high', 0, 0.1), at('low', 'low', 0, 0.1), at('low', 'high', 3, 15)] })
+  assert.deepEqual(checkRules(c), []); assert.deepEqual(run('sim.mjs', c).checks.map((x: any) => x.pass), [true, true, true, true, false])
+})
