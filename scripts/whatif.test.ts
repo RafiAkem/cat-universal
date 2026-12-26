@@ -85,3 +85,21 @@ test('an NE555 loads its supply, and a slow blinker is watched long enough', asy
   const c = get('blinker'); c.supplies[0].max_ma = 4; assert.match(JSON.stringify((await sim(c)).broken), /"kind":"supply"/)
   const d = get('blinker'); d.expect = [{ text: 'mati', target: 'LED1', phase: 'low', min: 0, max: 0.1, unit: 'mA' }, { text: 'nyala', target: 'LED1', phase: 'high', min: 3, max: 15, unit: 'mA' }] as any; const r = await sim(d); assert.ok(r.end > 5); assert.deepEqual(r.checks.map((x: any) => x.pass), [true, true])
 })
+test('a trimmer can be turned and a button pressed', async () => {
+  const s = get('sensor'), low = applyChanges(s, { turn: { RV1: 1 } })!.circuit, high = applyChanges(s, { turn: { RV1: 0.1 } })!.circuit; assert.equal(applyChanges(s, { turn: { R1: 0.5 } }), null); assert.equal(applyChanges(s, { turn: { RV1: 2 } }), null)
+  const c = get('button'), [a, b, on, off] = await Promise.all([sim(low, { Sensor: 'high' }), sim(high, { Sensor: 'high' }), sim(c, { SW1: 'high' }), sim(c, { SW1: 'low' })])
+  assert.ok(a.live!.nets.REF.at(-1)! < 0.1); assert.ok(b.live!.nets.REF.at(-1)! > 4.3); assert.deepEqual([passes(on), passes(off)], [[true, null, true], [null, true, true]]); assert.ok(on.live!.parts.LED1.at(-1)! > 5 && off.live!.parts.LED1.at(-1)! < 0.1)
+})
+test('overloads of the newer parts are reported', async () => {
+  const d = get('sensor'); part(d, 'R3').value = 10; const z = get('button'); part(z, 'R4').value = 22; z.supplies[0].volts = 9; const [x, y] = await Promise.all([sim(d), sim(z)])
+  assert.ok(x.broken!.some((q) => q.ref === 'LED1')); assert.ok(y.broken!.some((q) => q.ref === 'R4' || q.ref === 'D2'))
+})
+test('a check can ask for another supply voltage', async () => {
+  const at = (volts: number, min: number, max: number) => ({ text: `LED pada ${volts} V`, target: 'LED1', at: [{ supply: 'BAT', volts }], min, max, unit: 'mA' })
+  // A lamp for a low battery: the zener is the reference and the divider follows the battery
+  const c = circuitSchema.parse({ title: 'Baterai', summary: 'x', supplies: [{ plus: 'BAT', minus: 'GND', volts: 9 }], signals: [], loads: [], notes: [],
+    parts: [{ ref: 'J1', type: 'connector', pins: ['+', '-'], purpose: 'x' }, { ref: 'D1', type: 'zener', value: 3.3, purpose: 'x' }, { ref: 'U1', type: 'opamp', purpose: 'x' }, { ref: 'RV1', type: 'trimmer', value: 10000, position: 0.44, purpose: 'x' }, { ref: 'R1', type: 'resistor', value: 1000, purpose: 'x' }, { ref: 'R2', type: 'resistor', value: 1000, purpose: 'x' }, { ref: 'LED1', type: 'led', color: 'red', purpose: 'x' }],
+    nets: [{ name: 'BAT', pins: ['J1.1', 'R1.1', 'RV1.3', 'U1.VCC'] }, { name: 'GND', pins: ['J1.2', 'D1.A', 'RV1.1', 'U1.GND', 'U1.INP2', 'LED1.K'] }, { name: 'REF', pins: ['R1.2', 'D1.K', 'U1.INP1'] }, { name: 'SENSE', pins: ['RV1.W', 'U1.INN1'] }, { name: 'OUT', pins: ['U1.OUT1', 'R2.1'] }, { name: 'LA', pins: ['R2.2', 'LED1.A'] }, { name: 'FB', pins: ['U1.INN2', 'U1.OUT2'] }],
+    expect: [{ text: 'mati pada 9 V', target: 'LED1', min: 0, max: 0.1, unit: 'mA' }, at(7, 2, 10), at(8.5, 0, 0.1), at(8.5, 2, 10)] })
+  assert.deepEqual(passes(await sim(c)), [true, true, true, false]); c.expect.pop(); const r = await tolerance(c, 6); assert.equal(r.runs, 6); assert.equal(r.checks.length, 3)
+})

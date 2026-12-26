@@ -1,5 +1,5 @@
 // Draws a schematic from circuit data: places symbols by annealing, routes right-angled wires, then checks the drawing.
-import { groups, isolated, pinsOf } from '../lib/circuit.ts'
+import { groups, isolated, isOpto, pinsOf } from '../lib/circuit.ts'
 import { dirs, pen, symbol, textWidth, variants, wrap } from './symbols.mjs'
 
 const G = 10
@@ -20,10 +20,10 @@ function arrange(c, ctx, seed) {
   const R = random(seed), { net, group, iso } = ctx, power = (n) => ctx.minus.has(n) || ctx.plus.has(n)
   const cons = c.parts.filter((p) => p.type === 'connector'), first = cons[0], home = first && group(pinsOf(first).map((x) => net[`${first.ref}.${x}`]).find(Boolean))
   const inputs = new Set([...c.signals.map((s) => s.net), ...c.supplies.map((s) => s.plus)])
-  const half = (p) => { if (!iso || p.type === 'optocoupler') return 0; const n = pinsOf(p).map((x) => net[`${p.ref}.${x}`]).find(Boolean); return group(n) === home ? -1 : 1 }
+  const half = (p) => { if (!iso || isOpto(p)) return 0; const n = pinsOf(p).map((x) => net[`${p.ref}.${x}`]).find(Boolean); return group(n) === home ? -1 : 1 }
   const items = c.parts.map((p) => {
     const h = half(p), con = p.type === 'connector', side = !con ? 0 : iso ? h : p === first || pinsOf(p).some((x) => inputs.has(net[`${p.ref}.${x}`])) ? -1 : 1
-    const list = variants(p, iso && p.type === 'optocoupler' ? (group(net[p.ref + '.A']) === home ? -1 : 1) : undefined)
+    const list = variants(p, iso && isOpto(p) ? (group(net[p.ref + '.A']) === home ? -1 : 1) : undefined)
     return { p, half: h, side, list, v: list[0], order: con ? p.pins.map((_, i) => i) : null, x: 0, y: 0, cache: new Map() }
   })
   const by = Object.fromEntries(items.map((i) => [i.p.ref, i]))
@@ -33,7 +33,7 @@ function arrange(c, ctx, seed) {
   const depth = new Map(items.filter((i) => i.side < 0).map((i) => [i, 0]))
   for (let k = 0; k < items.length; k++) for (const n of nets) { const d = Math.min(...n.map(([i]) => depth.get(i) ?? 99)); if (d < 99) for (const [i] of n) if ((depth.get(i) ?? 99) > d + 1) depth.set(i, d + 1) }
   const span = Math.max(500, 190 * Math.sqrt(items.length) * 1.5), tall = span * 0.7, mid = span * 0.5
-  const put = (i) => { i.x = snap(i.side < 0 ? 0 : i.side > 0 ? span : i.p.type === 'optocoupler' && iso ? mid : i.half < 0 ? 100 + R() * (mid - 200) : i.half > 0 ? mid + 100 + R() * (mid - 200) : 120 + R() * (span - 200)); i.y = snap((R() - 0.5) * tall) }
+  const put = (i) => { i.x = snap(i.side < 0 ? 0 : i.side > 0 ? span : isOpto(i.p) && iso ? mid : i.half < 0 ? 100 + R() * (mid - 200) : i.half > 0 ? mid + 100 + R() * (mid - 200) : 120 + R() * (span - 200)); i.y = snap((R() - 0.5) * tall) }
   items.forEach((i) => { i.v = i.list[Math.floor(R() * i.list.length)]; put(i) })
   const box = (i) => { const b = shape(i).bounds; return [i.x + b[0], i.y + b[1], i.x + b[2], i.y + b[3]] }
   const cost = () => {
@@ -47,7 +47,7 @@ function arrange(c, ctx, seed) {
     }
     // Connectors stay outermost, and with isolation every part keeps to its half
     let left = 1e9, right = -1e9, optoL = 1e9, optoR = -1e9, column = null
-    items.forEach((i, a) => { if (!i.side) { left = Math.min(left, boxes[a][0]); right = Math.max(right, boxes[a][2]) } if (iso && i.p.type === 'optocoupler') { optoL = Math.min(optoL, boxes[a][0]); optoR = Math.max(optoR, boxes[a][2]); if (column !== null) k += 3 * Math.abs(i.x - column); column = i.x } })
+    items.forEach((i, a) => { if (!i.side) { left = Math.min(left, boxes[a][0]); right = Math.max(right, boxes[a][2]) } if (iso && isOpto(i.p)) { optoL = Math.min(optoL, boxes[a][0]); optoR = Math.max(optoR, boxes[a][2]); if (column !== null) k += 3 * Math.abs(i.x - column); column = i.x } })
     items.forEach((i, a) => {
       if (i.side < 0) k += 4 * Math.max(0, boxes[a][2] + 30 - left); if (i.side > 0) k += 4 * Math.max(0, right + 30 - boxes[a][0])
       if (i.half < 0) k += 4 * Math.max(0, boxes[a][2] + 20 - optoL); if (i.half > 0) k += 4 * Math.max(0, optoR + 20 - boxes[a][0])
@@ -202,7 +202,7 @@ function sheet(c, ctx, d) {
   g.text(c.title, M, 48, { size: 26, bold: true })
   const body = []
   if (ctx.iso) {
-    const o = d.items.filter((i) => i.p.type === 'optocoupler').sort((a, b) => a.y - b.y), x = o[0].x, stops = [y0 - 14, ...o.flatMap((i) => [i.y - 72, i.y + 72]), y1 + 14]
+    const o = d.items.filter((i) => isOpto(i.p)).sort((a, b) => a.y - b.y), x = o[0].x, stops = [y0 - 14, ...o.flatMap((i) => [i.y + Math.min(-72, i.s.bounds[1] - 6), i.y + Math.max(72, i.s.bounds[3] + 6)]), y1 + 14]
     for (let i = 0; i < stops.length; i += 2) if (stops[i + 1] - stops[i] > 8) body.push(`<line x1="${x}" y1="${stops[i]}" x2="${x}" y2="${stops[i + 1]}" stroke="#111" stroke-width="1.5" stroke-dasharray="7 6"/>`)
     const name = (h) => d.items.filter((i) => i.side === h).map((i) => i.p.ref).join(', ')
     g.text(`SISI ${name(-1)}`, M, 78, { size: 15, color: '#555' }); g.text(`SISI ${name(1)}`, W - M, 78, { size: 15, anchor: 'end', color: '#555' }); g.text('batas isolasi', x + dx, 78, { size: 13, anchor: 'middle', color: '#555' })

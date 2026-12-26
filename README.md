@@ -101,6 +101,8 @@ Moving parts never changes the circuit, so the simulation result stays the same.
 
 Each circuit is kept for 30 days in `CIRCUIT_DATA_DIR` (default `.data/circuits`), so it survives a refresh and a restart. Use a folder that survives a redeploy. The browser remembers its own list of circuits. Anyone who has the address of a circuit can open and change it.
 
-Parts: resistor, capacitor, LED, 1N4148, BC547B, NE555, CNY17-4, pin headers and a DB9 socket, 3 to 12 V DC. The DB9 footprint follows the KiCad library. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
+Parts, up to 30 per board at 3 to 12 V DC: resistor, capacitor, trimmer (3296W), LED, diodes 1N4148, 1N5819, 1N4007 and BZX55C zeners, transistors BC547B and BC557B, MOSFET 2N7000, NE555, LM358, regulator 78L05, optocouplers CNY17-4 and 6N137, a 6 x 6 mm push button, pin headers and a DB9 socket. The DB9 footprint follows the KiCad library. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
+
+To add a part: `lib/circuit.ts` (pins, rules, `caseOf`), `engine/sim.mjs` (model, limits, tolerance), `engine/symbols.mjs`, the footprint in `engine/place.mjs` and `engine/build.mjs` when the case is new, `components/CircuitBoard.tsx`, `lib/explain.ts`, the catalogue in `lib/designer.ts`, and a circuit in `eval/circuits.json`. A test fails when a part has no test circuit.
 
 `engine/` has its own dependencies: run `npm ci --prefix engine`. It needs about 450 MB of memory, so the server makes one design at a time. `CIRCUIT_AI_*` in `.env.example` selects a separate model for this page. `npm run eval:circuits` tests live requests with the AI.

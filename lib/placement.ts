@@ -1,7 +1,7 @@
 // Instant placement rules for the PCB editor. The browser runs them while a part is dragged, and the server runs
 // them again before routing. Moving a part never changes the circuit, only the copper that has to connect it.
-import { DB9, geometry, isElko, turn } from '../engine/place.mjs'
-import { groups, isolated, pinsOf, type Circuit, type Part } from './circuit.ts'
+import { DB9, geometry, turn } from '../engine/place.mjs'
+import { caseOf, groups, isolated, isOpto, pinsOf, type Circuit, type Part } from './circuit.ts'
 
 export type Spot = { ref: string; x: number; y: number; r: number }
 export type Layout = { w: number; h: number; parts: Spot[] }
@@ -11,14 +11,18 @@ const GAP = 0.4, EDGE = 0.5, SCREW = 3, PAD = 0.85, HALF_BARRIER = 1.5
 
 /** Real outline of a part in mm, unrotated, without the room kept for printed text. */
 function body(p: Part): [number, number] {
-  switch (p.type) {
+  switch (caseOf(p)) {
     case 'resistor': return [11.8, 2.5]
-    case 'diode': return [9.3, 2]
-    case 'capacitor': return isElko(p) ? [6.3, 6.3] : [6.6, 2.5]
+    case 'glass': return [9.3, 2]
+    case 'power': return [12.3, 2.7]
+    case 'can': return [6.3, 6.3]
+    case 'disc': return [6.6, 2.5]
     case 'led': return [5.8, 5.8]
-    case 'npn': return [6.8, 4.8]
-    case 'ne555': return [9.3, 10.2]
-    case 'optocoupler': return [9.3, 7.7]
+    case 'to92': return [6.8, 4.8]
+    case 'dip8': return [9.3, 10.2]
+    case 'dip6': return [9.3, 7.7]
+    case 'trimmer': return [9.6, 4.9]
+    case 'button': return [8.4, 6.4]
     default: return p.style === 'db9' ? [30.8, 2 * DB9.edge] : [p.pins!.length * 2.54, 2.54]
   }
 }
@@ -36,7 +40,7 @@ export function resize(c: Circuit, l: Layout, w: number, h: number): Layout {
 
 /** Prepares the rules for one circuit. "only" limits the check to one part, and "gap" asks for more room between parts. */
 export function checker(c: Circuit, barrier: number | null) {
-  const { net, group } = groups(c), first = c.parts.find((p) => p.type === 'optocoupler'), left = barrier !== null && isolated(c) && first ? group(net[first.ref + '.A']) : null
+  const { net, group } = groups(c), first = c.parts.find(isOpto), left = barrier !== null && isolated(c) && first ? group(net[first.ref + '.A']) : null
   return (l: Layout, only?: string, gap = GAP) => problemsOf(c, l, { net, group, left, barrier, only, gap })
 }
 export const checkPlacement = (c: Circuit, barrier: number | null, l: Layout): Problem[] => checker(c, barrier)(l)
@@ -54,7 +58,7 @@ function problemsOf(c: Circuit, l: Layout, { net, group, left, barrier, only, ga
     if (left === null) return
     // Each connected pin must stay on its own side of the isolation line
     const pads = padsAt(p, s), wrong = pinsOf(p).some((x, k) => { const n = net[`${p.ref}.${x}`]; return n && (group(n) === left ? pads[k][0] + PAD > barrier! - HALF_BARRIER : pads[k][0] - PAD < barrier! + HALF_BARRIER) })
-    if (wrong) out.push({ refs: [s.ref], text: p.type === 'optocoupler' ? `${s.ref} harus melintang tepat di garis isolasi.` : `${s.ref} melewati garis isolasi. Kembalikan ke sisinya.` })
+    if (wrong) out.push({ refs: [s.ref], text: isOpto(p) ? `${s.ref} harus melintang tepat di garis isolasi.` : `${s.ref} melewati garis isolasi. Kembalikan ke sisinya.` })
   })
   return out
 }

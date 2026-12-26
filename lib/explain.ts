@@ -11,6 +11,16 @@ export const kinds: Record<PartType, string> = {
   ne555: 'NE555 adalah IC pengatur waktu. Biasanya dipakai untuk membuat kedipan atau jeda.',
   optocoupler: 'Optocoupler meneruskan sinyal lewat cahaya, jadi kedua sisinya tidak tersambung listrik.',
   connector: 'Konektor adalah tempat menyambung kabel dari luar papan.',
+  pnp: 'Transistor PNP bekerja seperti saklar di sisi plus. Menyala saat B ditarik ke arah ground.',
+  nmos: 'MOSFET bekerja seperti saklar. Tegangan di G menyalakan arus dari D ke S, tanpa menghabiskan arus.',
+  zener: 'Dioda zener menahan tegangan di nilai tertentu. Dipasang terbalik, K ke arah plus.',
+  schottky: 'Dioda schottky mengalirkan arus satu arah dan hanya memakan sedikit tegangan.',
+  rectifier: 'Dioda 1N4007 mengalirkan arus satu arah dan kuat sampai 1 A.',
+  regulator: 'Regulator mengubah tegangan yang lebih tinggi menjadi 5 V yang stabil.',
+  opamp: 'LM358 berisi dua penguat. Dipakai untuk memperbesar atau membandingkan tegangan.',
+  fastopto: 'Optocoupler cepat meneruskan data lewat cahaya, jadi kedua sisinya tidak tersambung listrik.',
+  trimmer: 'Trimpot adalah resistor yang bisa diputar, untuk menyetel rangkaian.',
+  button: 'Tombol menyambungkan A dan B selama ditekan.',
 }
 const fast = 'Optocoupler cepat. Meneruskan data lewat cahaya, jadi komputer dan radio tidak tersambung listrik.'
 const jumper = 'Jumper adalah saklar kecil. Tutupnya menyambung dua pin.'

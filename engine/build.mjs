@@ -8,7 +8,7 @@ import { RootCircuit } from 'tscircuit'
 import { convertCircuitJsonToGerberFiles } from 'circuit-json-to-gerber'
 import { CircuitJsonToKicadPcbConverter, CircuitJsonToKicadProConverter, CircuitJsonToKicadSchConverter } from 'circuit-json-to-kicad'
 import JSZip from 'jszip'
-import { describe, groups, isolated, pinsOf } from '../lib/circuit.ts'
+import { caseOf, describe, groups, isolated, isOpto, pinsOf } from '../lib/circuit.ts'
 import { DB9, geometry, isElko, place, STRIP, turn } from './place.mjs'
 import { drawSchematic } from './draw.mjs'
 import { boardSvg } from './board-svg.mjs'
@@ -24,21 +24,22 @@ const out = (o) => process.stdout.write('\n' + JSON.stringify(o) + '\n', () => p
 // Two-pin parts and connectors get plain holes here. Their printed outlines are added by marks().
 const hole = (n, [x, y], od, id) => h('platedhole', { shape: n === 1 && od > 1.6 ? 'circular_hole_with_rect_pad' : 'circle', ...(n === 1 && od > 1.6 ? { holeDiameter: id, rectPadWidth: od, rectPadHeight: od } : { holeDiameter: id, outerDiameter: od }), portHints: ['pin' + n], pcbX: x, pcbY: y })
 function footprint(p) {
-  if (p.type === 'npn') return 'to92_inline_p2.54mm_id0.8mm_od1.5mm'
-  if (p.type === 'ne555') return 'dip8'
-  if (p.type === 'optocoupler') return 'dip6'
-  const [od, id] = p.type === 'connector' ? [1.7, 1] : p.type === 'led' ? [1.61, 0.9] : [isElko(p) ? 1.61 : 1.6, 0.8]
+  const k = caseOf(p)
+  if (k === 'to92') return 'to92_inline_p2.54mm_id0.8mm_od1.5mm'
+  if (k === 'dip8' || k === 'dip6') return k
+  const [od, id] = k === 'power' ? [2.1, 1.1] : k === 'button' ? [1.9, 1.1] : k === 'trimmer' ? [1.6, 0.9] : p.type === 'connector' ? [1.7, 1] : p.type === 'led' ? [1.61, 0.9] : [isElko(p) ? 1.61 : 1.6, 0.8]
   return h('footprint', null, ...geometry(p).pads.map((q, i) => hole(i + 1, q, od, id)), ...(p.style === 'db9' ? DB9.holes.map(([pcbX, pcbY]) => h('hole', { diameter: 3.2, pcbX, pcbY })) : []))
 }
+const maker = (p) => (p.type === 'zener' ? `BZX55C${String(p.value).replace('.', 'V')}` : p.type === 'trimmer' ? '3296W' : p.type === 'button' ? 'Push button 6x6' : describe(p).name.replace(/^(IC|Optocoupler|Dioda|Transistor|MOSFET|Regulator) /, ''))
 function element({ p, x, y, r }) {
   const b = { name: p.ref, footprint: footprint(p), pcbX: x, pcbY: y, pcbRotation: r }, labels = Object.fromEntries(pinsOf(p).map((n, i) => ['pin' + (i + 1), p.type === 'connector' ? 'P' + n : n]))
   switch (p.type) {
     case 'resistor': return h('resistor', { ...b, resistance: p.value })
     case 'capacitor': return h('capacitor', { ...b, capacitance: p.value, polarized: isElko(p) })
     case 'led': return h('led', { ...b, color: p.color ?? 'red' })
-    case 'diode': return h('diode', { ...b, manufacturerPartNumber: '1N4148' })
-    case 'npn': return h('transistor', { ...b, type: 'npn', manufacturerPartNumber: 'BC547B', pinLabels: { pin1: 'collector', pin2: 'base', pin3: 'emitter' } })
-    default: return h('chip', { ...b, manufacturerPartNumber: describe(p).name.replace(/^(IC|Optocoupler) /, ''), pinLabels: labels, noConnect: pinsOf(p).filter((n) => !net[`${p.ref}.${n}`]) })
+    case 'diode': case 'zener': case 'schottky': case 'rectifier': return h('diode', { ...b, manufacturerPartNumber: maker(p) })
+    case 'npn': case 'pnp': return h('transistor', { ...b, type: p.type, manufacturerPartNumber: maker(p), pinLabels: { pin1: 'collector', pin2: 'base', pin3: 'emitter' } })
+    default: return h('chip', { ...b, manufacturerPartNumber: maker(p), pinLabels: labels, noConnect: pinsOf(p).filter((n) => !net[`${p.ref}.${n}`]) })
   }
 }
 // Wide enough for local PCB shops, not only for precise fabs
@@ -51,15 +52,19 @@ function marks({ p, x, y, r }) {
   const ring = (rad, flat) => { const n = 40, o = []; for (let i = 0; i <= n; i++) { const t = (i / n) * 2 * Math.PI; o.push([Math.min(flat ?? 99, rad * Math.cos(t)), rad * Math.sin(t)]) } return path(o) }
   // Text beside a part: v is the distance from its axis, upwards or to the left when the part stands upright
   const text = (s, u, v, size = 1.1) => { const t = r === 180 || r === 270 ? -1 : 1, q = at([u, v * t]); return h('silkscreentext', { text: plain(s), pcbX: q.x, pcbY: q.y, fontSize: size, anchorAlignment: 'center', pcbRotation: upright ? 90 : 0 }) }
-  const value = plain(describe(p).name.replace(/^(Resistor|Kapasitor|Dioda|Transistor|IC|Optocoupler) /, '').replace(/ ohm$/, '')).replace(',', '.')
-  switch (p.type) {
+  const value = plain(describe(p).name.replace(/^(Resistor|Kapasitor|Dioda zener|Dioda|Transistor|IC|Optocoupler|Trimpot) /, '').replace(/ ohm$/, '')).replace(',', '.')
+  switch (caseOf(p)) {
     case 'resistor': return [rect(3.15, 1.25), path([[-3.15, 0], [-4, 0]]), path([[3.15, 0], [4, 0]]), text(p.ref, 0, 2.1), text(value, 0, 0, 1)]
-    case 'diode': return [rect(2, 1), path([[1.3, -1], [1.3, 1]]), path([[1.45, -1], [1.45, 1]]), path([[-2, 0], [-2.7, 0]]), path([[2, 0], [2.7, 0]]), text(p.ref, 0, 1.9), text(value, 0, -1.8, 0.85)]
+    case 'power': return [rect(2.6, 1.35), path([[1.7, -1.35], [1.7, 1.35]]), path([[1.9, -1.35], [1.9, 1.35]]), path([[-2.6, 0], [-3.8, 0]]), path([[2.6, 0], [3.8, 0]]), text(p.ref, 0, 2.3), text(value, 0, -2.2, 0.85)]
+    case 'glass': return [rect(2, 1), path([[1.3, -1], [1.3, 1]]), path([[1.45, -1], [1.45, 1]]), path([[-2, 0], [-2.7, 0]]), path([[2, 0], [2.7, 0]]), text(p.ref, 0, 1.9), text(value, 0, -1.8, 0.85)]
     case 'led': return [ring(2.9, 2.5), text('+', -3.7, 0, 1.3), text(p.ref, 0, 3.8), text(plain(describe(p).name.split(' ')[1]), 0, -3.7, 0.85)]
-    case 'capacitor': return isElko(p) ? [ring(3.15), text('+', -3.7, 0, 1.3), text(p.ref, 0, 4), text(value, 0, -4, 0.9)] : [rect(1.5, 1.25), path([[1.5, 0], [1.6, 0]]), text(p.ref, 0, 2.1), text(value, 0, -2, 0.85)]
-    case 'npn': { const q = at([0, -2]); return [h('silkscreentext', { text: 'BC547B', pcbX: q.x, pcbY: q.y, fontSize: 0.85, anchorAlignment: 'center', pcbRotation: upright ? 90 : 0 })] }
-    case 'ne555': return [text('NE555', 0, 0, 1.1)]
-    case 'optocoupler': return [text('CNY17-4', 0, 0, 0.95)]
+    case 'can': return [ring(3.15), text('+', -3.7, 0, 1.3), text(p.ref, 0, 4), text(value, 0, -4, 0.9)]
+    case 'disc': return [rect(1.5, 1.25), path([[1.5, 0], [1.6, 0]]), text(p.ref, 0, 2.1), text(value, 0, -2, 0.85)]
+    case 'to92': { const q = at([0, -2]); return [h('silkscreentext', { text: maker(p), pcbX: q.x, pcbY: q.y, fontSize: 0.85, anchorAlignment: 'center', pcbRotation: upright ? 90 : 0 })] }
+    case 'dip8': return [text(maker(p), 0, 0, 1.1)]
+    case 'dip6': return [text('CNY17-4', 0, 0, 0.95)]
+    case 'trimmer': return [rect(4.8, 2.45), text(p.ref, 0, 3.4), text(value, 0, -3.4, 0.9)]
+    case 'button': return [path([[-1.9, 3.1], [1.9, 3.1]]), path([[-1.9, -3.1], [1.9, -3.1]]), path([[-3.1, -1], [-3.1, 1]]), path([[3.1, -1], [3.1, 1]]), ring(1.75), text(p.ref, 0, 4.1)]
   }
   if (p.style === 'db9') return [path([[-15.4, -DB9.edge + 0.3], [-15.4, 5.9], [15.4, 5.9], [15.4, -DB9.edge + 0.3]]), h('silkscreentext', { text: p.ref + ' DB9', ...(() => { const q = at([0, -2.4]); return { pcbX: q.x, pcbY: q.y } })(), fontSize: 1.3, anchorAlignment: 'center', pcbRotation: 90 }), ...[0, 4].map((i) => text(String(i + 1), DB9.pads[i][0] + (i ? -1.7 : 1.7), DB9.pads[i][1] * (r === 270 ? -1 : 1), 0.9))]
   const pads = geometry(p).pads, half = (pads.length * 2.54) / 2
@@ -69,7 +74,7 @@ function marks({ p, x, y, r }) {
 function pours(L) {
   const e = 0.6, X = L.w / 2 - e, Y = L.h / 2 - e, area = (a, b) => [{ x: a, y: -Y }, { x: b, y: -Y }, { x: b, y: Y }, { x: a, y: Y }], minus = [...new Set(c.supplies.map((s) => s.minus))]
   if (!iso) return minus.length === 1 ? [h('copperpour', { layer: 'bottom', connectsTo: 'net.' + minus[0], clearance: '0.4mm', useThermalReliefs: true, outline: area(-X, X) })] : []
-  const home = group(net[c.parts.find((p) => p.type === 'optocoupler').ref + '.A'])
+  const home = group(net[c.parts.find(isOpto).ref + '.A'])
   return minus.map((m) => h('copperpour', { layer: 'bottom', connectsTo: 'net.' + m, clearance: '0.4mm', useThermalReliefs: true, outline: group(m) === home ? area(-X, L.barrier - 2.8) : area(L.barrier + 2.8, X) }))
 }
 async function render(L, wide) {
@@ -82,7 +87,7 @@ async function render(L, wide) {
   const print = (text, pcbY, fontSize) => h('silkscreentext', { text, pcbX: 0, pcbY, fontSize, anchorAlignment: 'center' })
   const T = new RootCircuit({ platform: { partsEngineDisabled: true } })
   T.add(h('board', { width: `${L.w}mm`, height: `${L.h}mm`, ...rules }, ...L.items.map(element), ...L.items.flatMap(marks), print(title, L.h / 2 - 3, size), print(c.supplies.filter((s) => !s.external).map((s) => `${s.plus} ${s.volts}V`).join('  ') || 'V1', -L.h / 2 + 3, 1.1),
-    ...(iso ? Array.from({ length: Math.floor((L.h - 2 * STRIP) / 2.4) }, (_, i) => { const y = -L.h / 2 + STRIP + 0.6 + i * 2.4; return h('silkscreenpath', { route: [{ x: L.barrier, y }, { x: L.barrier, y: y + 1.2 }], strokeWidth: 0.2 }) }).filter((q) => !L.items.some((i) => i.p.type === 'optocoupler' && Math.abs(i.y - q.props.route[0].y) < 6)) : []),
+    ...(iso ? Array.from({ length: Math.floor((L.h - 2 * STRIP) / 2.4) }, (_, i) => { const y = -L.h / 2 + STRIP + 0.6 + i * 2.4; return h('silkscreenpath', { route: [{ x: L.barrier, y }, { x: L.barrier, y: y + 1.2 }], strokeWidth: 0.2 }) }).filter((q) => !L.items.some((i) => isOpto(i.p) && Math.abs(i.y - q.props.route[0].y) < 6)) : []),
     ...L.holes.map(([pcbX, pcbY]) => h('hole', { diameter: '3.2mm', pcbX, pcbY })), ...wires.map((w) => h('trace', w)), ...pours(L)))
   await T.renderUntilSettled()
   return T.getCircuitJson()

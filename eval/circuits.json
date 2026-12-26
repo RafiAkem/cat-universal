@@ -687,5 +687,734 @@
    "Ground sisi komputer dan ground sisi radio harus tetap terpisah agar isolasi optocoupler bekerja.",
    "Rancangan ini menyediakan skema rangkaian dan simulasi kerja, sedangkan gambar tata letak PCB perlu dibuat terpisah dengan perangkat lunak PCB."
   ]
+ },
+ "sensor": {
+  "title": "Lampu tanda sensor",
+  "summary": "LM358 membandingkan tegangan sensor dengan batas dari trimpot. MOSFET menyalakan LED saat sensor lebih tinggi.",
+  "supplies": [
+   {
+    "plus": "V9",
+    "minus": "GND",
+    "volts": 9
+   }
+  ],
+  "parts": [
+   {
+    "ref": "J1",
+    "type": "connector",
+    "pins": [
+     "+9V",
+     "GND"
+    ],
+    "purpose": "Daya 9 V"
+   },
+   {
+    "ref": "J2",
+    "type": "connector",
+    "pins": [
+     "SENS",
+     "GND"
+    ],
+    "purpose": "Sensor"
+   },
+   {
+    "ref": "D1",
+    "type": "schottky",
+    "purpose": "Pengaman kabel terbalik"
+   },
+   {
+    "ref": "U1",
+    "type": "regulator",
+    "purpose": "Membuat 5 V"
+   },
+   {
+    "ref": "C1",
+    "type": "capacitor",
+    "value": 3.3e-07,
+    "purpose": "Menstabilkan masukan"
+   },
+   {
+    "ref": "C2",
+    "type": "capacitor",
+    "value": 1e-07,
+    "purpose": "Menstabilkan 5 V"
+   },
+   {
+    "ref": "RV1",
+    "type": "trimmer",
+    "value": 10000,
+    "position": 0.5,
+    "purpose": "Mengatur batas sensor"
+   },
+   {
+    "ref": "U2",
+    "type": "opamp",
+    "purpose": "Pembanding"
+   },
+   {
+    "ref": "R1",
+    "type": "resistor",
+    "value": 10000,
+    "purpose": "Pengaman masukan"
+   },
+   {
+    "ref": "R2",
+    "type": "resistor",
+    "value": 1000,
+    "purpose": "Menahan gerbang"
+   },
+   {
+    "ref": "R4",
+    "type": "resistor",
+    "value": 100000,
+    "purpose": "Menjaga MOSFET mati"
+   },
+   {
+    "ref": "Q1",
+    "type": "nmos",
+    "purpose": "Saklar LED"
+   },
+   {
+    "ref": "R3",
+    "type": "resistor",
+    "value": 330,
+    "purpose": "Membatasi arus LED"
+   },
+   {
+    "ref": "LED1",
+    "type": "led",
+    "color": "red",
+    "purpose": "Lampu tanda"
+   }
+  ],
+  "nets": [
+   {
+    "name": "V9",
+    "pins": [
+     "J1.1",
+     "D1.A"
+    ]
+   },
+   {
+    "name": "VIN",
+    "pins": [
+     "D1.K",
+     "U1.IN",
+     "C1.1",
+     "U2.VCC"
+    ]
+   },
+   {
+    "name": "V5",
+    "pins": [
+     "U1.OUT",
+     "C2.1",
+     "RV1.1",
+     "R3.1"
+    ]
+   },
+   {
+    "name": "REF",
+    "pins": [
+     "RV1.W",
+     "U2.INN1"
+    ]
+   },
+   {
+    "name": "SENS",
+    "pins": [
+     "J2.1",
+     "R1.1"
+    ]
+   },
+   {
+    "name": "INP",
+    "pins": [
+     "R1.2",
+     "U2.INP1"
+    ]
+   },
+   {
+    "name": "CMP",
+    "pins": [
+     "U2.OUT1",
+     "R2.1"
+    ]
+   },
+   {
+    "name": "GATE",
+    "pins": [
+     "R2.2",
+     "R4.1",
+     "Q1.G"
+    ]
+   },
+   {
+    "name": "LA",
+    "pins": [
+     "R3.2",
+     "LED1.A"
+    ]
+   },
+   {
+    "name": "LK",
+    "pins": [
+     "LED1.K",
+     "Q1.D"
+    ]
+   },
+   {
+    "name": "FB",
+    "pins": [
+     "U2.INN2",
+     "U2.OUT2"
+    ]
+   },
+   {
+    "name": "GND",
+    "pins": [
+     "J1.2",
+     "J2.2",
+     "U1.GND",
+     "C1.2",
+     "C2.2",
+     "RV1.3",
+     "U2.GND",
+     "U2.INP2",
+     "R4.2",
+     "Q1.S"
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "name": "Sensor",
+    "net": "SENS",
+    "minus": "GND",
+    "low": 0,
+    "high": 5
+   }
+  ],
+  "loads": [],
+  "expect": [
+   {
+    "text": "Regulator memberi 5 V",
+    "target": "V5",
+    "min": 4.75,
+    "max": 5.25,
+    "unit": "V"
+   },
+   {
+    "text": "LED menyala saat sensor tinggi",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "Sensor",
+      "level": "high"
+     }
+    ],
+    "min": 5,
+    "max": 12,
+    "unit": "mA"
+   },
+   {
+    "text": "LED mati saat sensor rendah",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "Sensor",
+      "level": "low"
+     }
+    ],
+    "min": 0,
+    "max": 0.1,
+    "unit": "mA"
+   }
+  ],
+  "notes": []
+ },
+ "button": {
+  "title": "Lampu dengan tombol",
+  "summary": "Menekan tombol menarik basis BC557B ke ground, lalu LED menyala. Zener membuat tegangan acuan 3,3 V.",
+  "supplies": [
+   {
+    "plus": "V5",
+    "minus": "GND",
+    "volts": 5
+   }
+  ],
+  "parts": [
+   {
+    "ref": "J1",
+    "type": "connector",
+    "pins": [
+     "+5V",
+     "GND"
+    ],
+    "purpose": "Daya 5 V"
+   },
+   {
+    "ref": "J2",
+    "type": "connector",
+    "pins": [
+     "3V3",
+     "GND"
+    ],
+    "purpose": "Acuan 3,3 V"
+   },
+   {
+    "ref": "D1",
+    "type": "rectifier",
+    "purpose": "Pengaman kabel terbalik"
+   },
+   {
+    "ref": "SW1",
+    "type": "button",
+    "purpose": "Menyalakan lampu"
+   },
+   {
+    "ref": "R1",
+    "type": "resistor",
+    "value": 4700,
+    "purpose": "Membatasi arus basis"
+   },
+   {
+    "ref": "R2",
+    "type": "resistor",
+    "value": 10000,
+    "purpose": "Menjaga transistor mati"
+   },
+   {
+    "ref": "Q1",
+    "type": "pnp",
+    "purpose": "Saklar LED"
+   },
+   {
+    "ref": "R3",
+    "type": "resistor",
+    "value": 220,
+    "purpose": "Membatasi arus LED"
+   },
+   {
+    "ref": "LED1",
+    "type": "led",
+    "color": "green",
+    "purpose": "Lampu"
+   },
+   {
+    "ref": "R4",
+    "type": "resistor",
+    "value": 270,
+    "purpose": "Arus zener"
+   },
+   {
+    "ref": "D2",
+    "type": "zener",
+    "value": 3.3,
+    "purpose": "Menahan 3,3 V"
+   }
+  ],
+  "nets": [
+   {
+    "name": "V5",
+    "pins": [
+     "J1.1",
+     "D1.A"
+    ]
+   },
+   {
+    "name": "VP",
+    "pins": [
+     "D1.K",
+     "Q1.E",
+     "R2.1",
+     "R4.1"
+    ]
+   },
+   {
+    "name": "BASE",
+    "pins": [
+     "Q1.B",
+     "R2.2",
+     "R1.1"
+    ]
+   },
+   {
+    "name": "BTN",
+    "pins": [
+     "R1.2",
+     "SW1.A"
+    ]
+   },
+   {
+    "name": "COL",
+    "pins": [
+     "Q1.C",
+     "R3.1"
+    ]
+   },
+   {
+    "name": "LA",
+    "pins": [
+     "R3.2",
+     "LED1.A"
+    ]
+   },
+   {
+    "name": "VZ",
+    "pins": [
+     "R4.2",
+     "D2.K",
+     "J2.1"
+    ]
+   },
+   {
+    "name": "GND",
+    "pins": [
+     "J1.2",
+     "J2.2",
+     "SW1.B",
+     "LED1.K",
+     "D2.A"
+    ]
+   }
+  ],
+  "signals": [],
+  "loads": [],
+  "expect": [
+   {
+    "text": "LED menyala saat tombol ditekan",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "SW1",
+      "level": "high"
+     }
+    ],
+    "min": 5,
+    "max": 12,
+    "unit": "mA"
+   },
+   {
+    "text": "LED mati saat tombol dilepas",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "SW1",
+      "level": "low"
+     }
+    ],
+    "min": 0,
+    "max": 0.1,
+    "unit": "mA"
+   },
+   {
+    "text": "Acuan sekitar 3,3 V",
+    "target": "VZ",
+    "min": 3,
+    "max": 3.6,
+    "unit": "V"
+   }
+  ],
+  "notes": []
+ },
+ "fast": {
+  "title": "Isolator data cepat",
+  "summary": "6N137 meneruskan data serial dari komputer ke radio tanpa menyambungkan kedua ground.",
+  "supplies": [
+   {
+    "plus": "V5P",
+    "minus": "GND",
+    "volts": 5
+   },
+   {
+    "plus": "V5R",
+    "minus": "RGND",
+    "volts": 5
+   }
+  ],
+  "parts": [
+   {
+    "ref": "J1",
+    "type": "connector",
+    "pins": [
+     "+5V",
+     "TXD",
+     "GND"
+    ],
+    "purpose": "Komputer"
+   },
+   {
+    "ref": "J2",
+    "type": "connector",
+    "pins": [
+     "+5V",
+     "RXD",
+     "GND"
+    ],
+    "purpose": "Radio"
+   },
+   {
+    "ref": "R1",
+    "type": "resistor",
+    "value": 390,
+    "purpose": "Arus LED di dalam U1"
+   },
+   {
+    "ref": "U1",
+    "type": "fastopto",
+    "purpose": "Isolasi data"
+   },
+   {
+    "ref": "C1",
+    "type": "capacitor",
+    "value": 1e-07,
+    "purpose": "Menstabilkan daya U1"
+   },
+   {
+    "ref": "R2",
+    "type": "resistor",
+    "value": 1000,
+    "purpose": "Pull-up data"
+   },
+   {
+    "ref": "C2",
+    "type": "capacitor",
+    "value": 1e-07,
+    "purpose": "Menstabilkan 5 V komputer"
+   }
+  ],
+  "nets": [
+   {
+    "name": "V5P",
+    "pins": [
+     "J1.1",
+     "R1.1",
+     "C2.1"
+    ]
+   },
+   {
+    "name": "AN",
+    "pins": [
+     "R1.2",
+     "U1.A"
+    ]
+   },
+   {
+    "name": "TXD",
+    "pins": [
+     "J1.2",
+     "U1.K"
+    ]
+   },
+   {
+    "name": "GND",
+    "pins": [
+     "J1.3",
+     "C2.2"
+    ]
+   },
+   {
+    "name": "V5R",
+    "pins": [
+     "J2.1",
+     "U1.VCC",
+     "C1.1",
+     "R2.1",
+     "U1.VE"
+    ]
+   },
+   {
+    "name": "RXD",
+    "pins": [
+     "J2.2",
+     "U1.VO",
+     "R2.2"
+    ]
+   },
+   {
+    "name": "RGND",
+    "pins": [
+     "J2.3",
+     "U1.GND",
+     "C1.2"
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "name": "TXD",
+    "net": "TXD",
+    "minus": "GND",
+    "low": 0,
+    "high": 5
+   }
+  ],
+  "loads": [],
+  "expect": [
+   {
+    "text": "RXD tinggi saat TXD tinggi",
+    "target": "RXD",
+    "when": [
+     {
+      "signal": "TXD",
+      "level": "high"
+     }
+    ],
+    "min": 4,
+    "max": 5.1,
+    "unit": "V"
+   },
+   {
+    "text": "RXD rendah saat TXD rendah",
+    "target": "RXD",
+    "when": [
+     {
+      "signal": "TXD",
+      "level": "low"
+     }
+    ],
+    "min": 0,
+    "max": 0.5,
+    "unit": "V"
+   }
+  ],
+  "notes": []
+ },
+ "switch": {
+  "title": "Saklar LED 3,3 V",
+  "summary": "Sinyal 3,3 V menyalakan BC547B, lalu BC547B menyalakan LED.",
+  "supplies": [
+   {
+    "plus": "V5",
+    "minus": "GND",
+    "volts": 5
+   }
+  ],
+  "parts": [
+   {
+    "ref": "J1",
+    "type": "connector",
+    "pins": [
+     "+5V",
+     "SIG",
+     "GND"
+    ],
+    "purpose": "Daya dan sinyal"
+   },
+   {
+    "ref": "Q1",
+    "type": "npn",
+    "purpose": "Saklar LED"
+   },
+   {
+    "ref": "R1",
+    "type": "resistor",
+    "value": 10000,
+    "purpose": "Membatasi arus basis"
+   },
+   {
+    "ref": "R2",
+    "type": "resistor",
+    "value": 330,
+    "purpose": "Membatasi arus LED"
+   },
+   {
+    "ref": "LED1",
+    "type": "led",
+    "color": "red",
+    "purpose": "Lampu"
+   },
+   {
+    "ref": "D1",
+    "type": "diode",
+    "purpose": "Pengaman sinyal terbalik"
+   }
+  ],
+  "nets": [
+   {
+    "name": "V5",
+    "pins": [
+     "J1.1",
+     "R2.1"
+    ]
+   },
+   {
+    "name": "SIG",
+    "pins": [
+     "J1.2",
+     "R1.1",
+     "D1.K"
+    ]
+   },
+   {
+    "name": "BASE",
+    "pins": [
+     "R1.2",
+     "Q1.B"
+    ]
+   },
+   {
+    "name": "LA",
+    "pins": [
+     "R2.2",
+     "LED1.A"
+    ]
+   },
+   {
+    "name": "LK",
+    "pins": [
+     "LED1.K",
+     "Q1.C"
+    ]
+   },
+   {
+    "name": "GND",
+    "pins": [
+     "J1.3",
+     "Q1.E",
+     "D1.A"
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "name": "Sinyal",
+    "net": "SIG",
+    "minus": "GND",
+    "low": 0,
+    "high": 3.3
+   }
+  ],
+  "loads": [],
+  "expect": [
+   {
+    "text": "LED menyala saat sinyal tinggi",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "Sinyal",
+      "level": "high"
+     }
+    ],
+    "min": 5,
+    "max": 12,
+    "unit": "mA"
+   },
+   {
+    "text": "LED mati saat sinyal rendah",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "Sinyal",
+      "level": "low"
+     }
+    ],
+    "min": 0,
+    "max": 0.1,
+    "unit": "mA"
+   }
+  ],
+  "notes": []
  }
 }

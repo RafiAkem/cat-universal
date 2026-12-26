@@ -73,6 +73,8 @@ function Outcome({ id, d }: { id: string; d: Design }) {
   const now = useMemo(() => { const f = (o: Record<string, number[]>) => Object.fromEntries(Object.entries(o).map(([k, a]) => [k, at(a)])); return live ? { volts: f(live.nets), amps: f(live.parts) } : { volts: {}, amps: {} } }, [live, t])
   const leds = useMemo(() => Object.fromEntries(c.parts.filter((p) => p.type === 'led').map((p) => [p.ref, now.amps[p.ref] ?? at(sim.traces.find((q) => q.name === p.ref)?.data ?? [0])])), [c, now, sim])
   const range = useMemo<[number, number]>(() => { const all = live ? Object.values(live.nets).flat() : [0]; return [Math.min(0, ...all), Math.max(1, ...all)] }, [live]), perNet = useMemo(() => (live ? c.nets.map((n) => now.volts[n.name]) : null), [live, c, now]), broken = useMemo(() => (sim.broken ?? []).map((b) => b.ref), [sim])
+  // The contacts of a pressed button are at the same voltage
+  const pressed = useMemo(() => Object.fromEntries(c.parts.filter((p) => p.type === 'button').map((p) => { const v = (x: string) => now.volts[c.nets.find((n) => n.pins.includes(`${p.ref}.${x}`))?.name ?? ''] ?? 0; return [p.ref, changes.hold[p.ref] ? changes.hold[p.ref] === 'high' : Math.abs(v('A') - v('B')) < 0.05] })), [c, now, changes])
   const part = c.parts.find((p) => p.ref === picked), adjust = (by: 1 | -1) => { const v = step(part!, by), { [part!.ref]: _, ...rest } = changes.values; setChanges({ ...changes, values: v === base.parts.find((p) => p.ref === part!.ref)!.value ? rest : { ...rest, [part!.ref]: v } }) }
   const top = useRef<HTMLHeadingElement>(null)
   useEffect(() => { top.current?.focus({ preventScroll: true }); top.current?.parentElement?.scrollIntoView({ block: 'start' }) }, [])
@@ -80,7 +82,7 @@ function Outcome({ id, d }: { id: string; d: Design }) {
     <div data-testid="result">
       <section className="ready"><p className="ok">Rangkaian selesai dan lolos simulasi</p><h2 ref={top} tabIndex={-1}>{c.title}</h2><p>{c.summary}</p>
         <nav className="jump" aria-label="Isi hasil"><a href="#skema">Lihat skema</a><a href="#pcb">Lihat PCB</a><a href="#komponen">Komponen</a><a href="#unduh">Unduh</a></nav>
-        <div className="work"><div className="stage"><CircuitBoard board={built.board} leds={leds} volts={perNet} range={range} broken={broken} picked={picked} onPick={setPicked} />
+        <div className="work"><div className="stage"><CircuitBoard board={built.board} leds={leds} volts={perNet} range={range} broken={broken} pressed={pressed} picked={picked} onPick={setPicked} />
           <PartInfo refs={c.parts.map((p) => p.ref)} info={picked ? explain(c, picked, now.volts, now.amps) : null} onPick={setPicked}>{part && canChange(part) && <div className="value" role="group" aria-label={`Nilai ${part.ref}`}><button aria-label="Kurangi nilai" onClick={() => adjust(-1)} disabled={step(part, -1) === part.value}>-</button><b data-testid="value">{valueOf(c, part.ref)}</b><button aria-label="Tambah nilai" onClick={() => adjust(1)} disabled={step(part, 1) === part.value}>+</button></div>}</PartInfo></div>
           <SimLab id={id} base={base} circuit={c} sim={sim} busy={busy} error={failed} changes={changes} onChange={setChanges} onSave={save} /></div>
       </section>
@@ -148,7 +150,7 @@ export default function Builder() {
       <p className="mut">Biasanya selesai dalam 30 detik sampai 1,5 menit.</p>
       {saved.length > 0 && <div className="examples" data-testid="saved"><h2>Rangkaian sebelumnya</h2>{saved.map((x) => <button type="button" key={x.id} onClick={() => { setError(''); setText(''); setOpening(true); remember(x.id); window.scrollTo({ top: 0 }) }}><b>{x.title}</b><small>{new Date(x.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</small></button>)}</div>}
       <div className="examples"><h2>Atau ketuk salah satu contoh</h2>{examples.map((x) => <button type="button" key={x} onClick={() => { setText(x); store.set(DRAFT, x); setHint(false); box.current?.scrollIntoView({ block: 'center' }) }}>{x}</button>)}</div>
-      <details><summary>Apa saja yang bisa dibuat?</summary><p>Rangkaian DC 3 sampai 12 V dengan resistor, kapasitor, LED, dioda, transistor NPN, NE555, optocoupler, pin header, dan DB9. Permintaan dikirim ke layanan AI.</p></details>
+      <details><summary>Apa saja yang bisa dibuat?</summary><p>Rangkaian DC 3 sampai 12 V, maksimal 30 komponen: resistor, kapasitor, trimpot, LED, dioda biasa, schottky, dan zener, transistor NPN dan PNP, MOSFET kecil, NE555, LM358, regulator 5 V, optocoupler biasa dan cepat, tombol, pin header, dan DB9. Permintaan dikirim ke layanan AI.</p></details>
     </form>
   )
 }

@@ -4,10 +4,10 @@ import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { explore } from '../lib/explore'
 import type { Built } from '../lib/designer'
-import type { Part } from '../lib/circuit'
+import { caseOf, type Case, type Part } from '../lib/circuit'
 
 type Board = Built['board']
-type Api = { volts: (v: number[] | null, low: number, high: number) => void; mark: (refs: string[]) => void; light: (on: Record<string, number>) => void; flip: () => void; select: (ref: string | null) => void; zoom: (by: number) => void; dispose: () => void }
+type Api = { volts: (v: number[] | null, low: number, high: number) => void; mark: (refs: string[]) => void; press: (on: Record<string, boolean>) => void; light: (on: Record<string, number>) => void; flip: () => void; select: (ref: string | null) => void; zoom: (by: number) => void; dispose: () => void }
 const mat = (c: string, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.55, ...o })
 const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o }
 const digits = ['#161616', '#6b3a1e', '#c22d20', '#e8731a', '#f2c418', '#2f8f46', '#2458b8', '#7a3fa0', '#8b9096', '#f4f4f4']
@@ -27,17 +27,24 @@ function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => voi
   }
   const leads = (g: T.Group, p: number, z: number) => { for (const s of [-1, 1]) g.add(rod(0.28, p / 2 - 1.2, steel, s * (p / 4 + 0.6), z), up(0.28, z + 1.5, steel, (s * p) / 2, 0, (z - 1.5) / 2)) }
   const lamps: Record<string, T.MeshStandardMaterial> = {}
+  const caps: Record<string, T.Object3D> = {}
   const make = (p: Part) => {
-    const g = new T.Group()
+    const g = new T.Group(), box = caseOf(p)
     if (p.type === 'resistor') {
       const b = mat('#dcc08c'); leads(g, 10.16, 1.5); g.add(rod(1, 5, b, 0, 1.5), rod(1.2, 1.2, b, -2.5, 1.5), rod(1.2, 1.2, b, 2.5, 1.5), rod(1.24, 0.5, gold, 2.5, 1.5))
       bands(p.value!).forEach((c, i) => g.add(rod(i ? 1.04 : 1.24, 0.5, mat(c), -2.5 + i * 1.25, 1.5)))
+    } else if (box === 'power') { leads(g, 10.16, 1.5); g.add(rod(1.35, 5.2, black, 0, 1.5), rod(1.38, 0.8, mat('#c9ced3'), 1.8, 1.5)) }
+    else if (p.type === 'zener') { leads(g, 7.62, 1.2); g.add(rod(0.95, 3.8, mat('#d98a3a', { transparent: true, opacity: 0.9 }), 0, 1.2), rod(0.98, 0.7, mat('#22355e'), 1.2, 1.2)) }
+    else if (p.type === 'trimmer') {
+      g.add(mesh(new T.BoxGeometry(9.5, 4.8, 10), mat('#2458b8'), 0, 0, 5.4), up(1.1, 0.8, gold, 3.4, 0, 10.6), mesh(new T.BoxGeometry(1.8, 0.35, 0.3), black, 3.4, 0, 10.95)); for (const i of [-1, 0, 1]) g.add(up(0.25, 3, steel, i * 2.54, 0, -0.6))
+    } else if (p.type === 'button') {
+      const cap = up(1.75, 2.4, mat('#d8362a'), 0, 0, 4.6); caps[p.ref] = cap; g.add(mesh(new T.BoxGeometry(6, 6, 3.4), black, 0, 0, 1.8), mesh(new T.BoxGeometry(6, 6, 0.25), steel, 0, 0, 3.55), cap); for (const x of [-3.25, 3.25]) for (const y of [-2.25, 2.25]) g.add(mesh(new T.BoxGeometry(0.4, 0.8, 4), steel, x, y, 0))
     } else if (p.type === 'diode') { leads(g, 7.62, 1.2); g.add(rod(0.95, 3.8, mat('#c9622b', { transparent: true, opacity: 0.88 }), 0, 1.2), rod(0.98, 0.7, mat('#141414'), 1.2, 1.2)) }
-    else if (p.type === 'ne555' || p.type === 'optocoupler') {
-      const k = p.type === 'ne555' ? 4 : 3; g.add(mesh(new T.BoxGeometry(6.3, k * 2.54, 3.2), black, 0, 0, 2.2))
+    else if (box === 'dip8' || box === 'dip6') {
+      const k = box === 'dip8' ? 4 : 3; g.add(mesh(new T.BoxGeometry(6.3, k * 2.54, 3.2), black, 0, 0, 2.2))
       for (const s of [-1, 1]) for (let i = 0; i < k; i++) { const y = (i - (k - 1) / 2) * 2.54; g.add(mesh(new T.BoxGeometry(0.7, 1.1, 0.25), steel, s * 3.5, y, 2), mesh(new T.BoxGeometry(0.25, 0.7, 3.6), steel, s * 3.81, y, 0.2)) }
-      g.add(up(0.45, 0.1, mat('#8b9096'), -2.3, k * 1.27 - 1, 3.82)); const l = label(k === 4 ? 'NE555' : 'CNY17-4', 5.6, 1.8, '#d9dde1', 54); l.position.set(0, -0.4, 3.84); g.add(l)
-    } else if (p.type === 'npn') {
+      g.add(up(0.45, 0.1, mat('#8b9096'), -2.3, k * 1.27 - 1, 3.82)); const l = label({ ne555: 'NE555', opamp: 'LM358', fastopto: '6N137' }[p.type as string] ?? 'CNY17-4', 5.6, 1.8, '#d9dde1', 54); l.position.set(0, -0.4, 3.84); g.add(l)
+    } else if (box === 'to92') {
       const s = new T.Shape(); s.absarc(0, 0, 2.4, -0.62, Math.PI + 0.62, false); s.closePath()
       g.add(mesh(new T.ExtrudeGeometry(s, { depth: 4.6, bevelEnabled: false }), black, 0, 0, 3)); for (const i of [-1, 0, 1]) g.add(up(0.25, 4.5, steel, i * 2.54, 0, 1))
     } else if (p.type === 'led') {
@@ -62,11 +69,11 @@ function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => voi
   for (const [x1, y1, x2, y2, top, w, net] of d.traces) { const l = Math.hypot(x2 - x1, y2 - y1); if (l < 0.01) continue; const o = mesh(new T.BoxGeometry(l + w * 0.6, w, 0.08), metal(net), (x1 + x2) / 2, (y1 + y2) / 2, top ? 0.05 : -1.65); o.rotation.z = Math.atan2(y2 - y1, x2 - x1); board.add(o) }
   for (const p of d.pads) board.add(up(0.8, 1.9, gold, p[0], p[1], -0.8)); for (const v of d.vias) board.add(up(0.45, 1.9, gold, v[0], v[1], -0.8))
   for (const [x, y] of d.holes) board.add(up(3, 1.64, gold, x, y, -0.8), up(1.6, 1.7, mat('#e8edf0'), x, y, -0.8))
-  const height: Partial<Record<Part['type'], number>> = { resistor: 2.5, diode: 2.2, capacitor: 3.3, led: 3.6, npn: 3.3, ne555: 6.2, optocoupler: 5 }
+  const height: Partial<Record<Case, number>> = { resistor: 2.5, glass: 2.2, power: 2.6, disc: 3.3, led: 3.6, to92: 3.3, dip8: 6.2, dip6: 5, trimmer: 3.6, button: 4.4 }
   for (const q of d.parts) {
     const g = make(q.p); g.userData.ref = q.p.ref; g.position.set(q.x, q.y, 0); g.rotation.z = (q.r * Math.PI) / 180; board.add(g)
-    const side = q.r % 180 !== 0, n = q.p.type === 'connector' ? (q.p.pins!.length * 2.54) / 2 + 1.4 : (height[q.p.type] ?? 3)
-    const elko = q.p.type === 'capacitor' && q.p.value! >= 0.99e-6, off = elko ? 4 : n, l = label(q.p.ref, 5, 2, '#f3f6f2', 80), sideways = side && ['resistor', 'diode', 'capacitor', 'npn'].includes(q.p.type) && !elko
+    const side = q.r % 180 !== 0, n = q.p.type === 'connector' ? (q.p.pins!.length * 2.54) / 2 + 1.4 : (height[caseOf(q.p)] ?? 3)
+    const elko = q.p.type === 'capacitor' && q.p.value! >= 0.99e-6, off = elko ? 4 : n, l = label(q.p.ref, 5, 2, '#f3f6f2', 80), sideways = side && ['resistor', 'glass', 'power', 'disc', 'to92', 'trimmer'].includes(caseOf(q.p))
     l.position.set(q.x + (sideways ? off : 0), q.y + (sideways ? 0 : off), 0.12); if (sideways) l.rotation.z = Math.PI / 2; board.add(l)
   }
   const ctl = new OrbitControls(cam, ren.domElement); ctl.enableZoom = false; ctl.enablePan = false; ren.domElement.style.touchAction = 'pan-y'
@@ -79,20 +86,22 @@ function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => voi
   return {
     volts(v, low, high) { for (const [n, m] of nets) { if (v && v[n] !== undefined) { m.color.lerpColors(cold, hot, Math.max(0, Math.min(1, (v[n] - low) / (high - low || 1)))); m.emissive.copy(m.color); m.emissiveIntensity = 0.45 } else { m.color.copy(copper.color); m.emissiveIntensity = 0 } } draw() },
     mark: ex.mark,
+    press(on) { for (const [n, o] of Object.entries(caps)) o.position.z = on[n] ? 3.9 : 4.6; draw() },
     light(on) { for (const [n, m] of Object.entries(lamps)) m.emissiveIntensity = Math.min(1.6, (on[n] ?? 0) / 5); draw() },
     flip() { board.rotation.y = board.rotation.y ? 0 : Math.PI; ex.zoom(1) },
     select: ex.select, zoom: ex.zoom,
     dispose() { ex.dispose(); ro.disconnect(); cancelAnimationFrame(queued); ctl.dispose(); scene.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose() } }); ren.dispose(); ren.domElement.remove() },
   }
 }
-export default function CircuitBoard({ board, leds, volts, range, broken, picked, onPick }: { board: Board; leds: Record<string, number>; volts: number[] | null; range: [number, number]; broken: string[]; picked: string | null; onPick: (ref: string | null) => void }) {
-  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef({ leds, volts, range, broken, picked, onPick }); latest.current = { leds, volts, range, broken, picked, onPick }
+export default function CircuitBoard({ board, leds, volts, range, broken, pressed, picked, onPick }: { pressed: Record<string, boolean>; board: Board; leds: Record<string, number>; volts: number[] | null; range: [number, number]; broken: string[]; picked: string | null; onPick: (ref: string | null) => void }) {
+  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef({ leds, volts, range, broken, pressed, picked, onPick }); latest.current = { leds, volts, range, broken, pressed, picked, onPick }
   useEffect(() => {
-    try { api.current = build(el.current!, board, (r) => latest.current.onPick(r)); const now = latest.current; api.current.light(now.leds); api.current.volts(now.volts, ...now.range); api.current.mark(now.broken); api.current.select(latest.current.picked) } catch (e) { console.error(e); el.current!.textContent = 'Tampilan 3D tidak didukung di browser ini.' }
+    try { api.current = build(el.current!, board, (r) => latest.current.onPick(r)); const now = latest.current; api.current.light(now.leds); api.current.volts(now.volts, ...now.range); api.current.mark(now.broken); api.current.press(now.pressed); api.current.select(latest.current.picked) } catch (e) { console.error(e); el.current!.textContent = 'Tampilan 3D tidak didukung di browser ini.' }
     return () => { api.current?.dispose(); api.current = null }
   }, [board])
   useEffect(() => { api.current?.light(leds); api.current?.volts(volts, ...range) }, [leds, volts, range])
   useEffect(() => { api.current?.mark(broken) }, [broken])
+  useEffect(() => { api.current?.press(pressed) }, [pressed])
   useEffect(() => { api.current?.select(picked) }, [picked])
   const v = (x: number) => String(+x.toFixed(1)).replace('.', ',')
   return <div className="view">{volts && <p className="scale" title="Warna jalur mengikuti tegangan"><span>{v(range[0])} V</span><i /><span>{v(range[1])} V</span></p>}<div ref={el} className="canvas" role="img" aria-label="Papan PCB baru dalam 3D" /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>-</button></div></div>

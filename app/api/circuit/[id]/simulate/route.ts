@@ -16,7 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!next) return fail('Perubahan ini tidak bisa disimulasikan.', 400)
   const { circuit, hold } = next, tolerance = raw.tolerance === true
   // Made from the applied changes, so the same circuit is found again however the request was written
-  const key = JSON.stringify([id, tolerance, circuit.parts.map((p) => p.value ?? 0), circuit.supplies.map((s) => s.volts), Object.entries(hold).sort()]), known = cache.get(key)
+  const key = JSON.stringify([id, tolerance, circuit.parts.map((p) => [p.value ?? 0, p.position ?? 0]), circuit.supplies.map((s) => s.volts), Object.entries(hold).sort()]), known = cache.get(key)
   if (known) return send(known)
   if (running >= 2) return fail('Simulasi sedang penuh. Coba lagi sebentar.', 429)
   if (!(tolerance ? allow(req, 'tolerance', 60, 3_600_000) : allow(req, 'whatif', 600, 3_600_000))) return fail('Batas simulasi per jam tercapai. Coba lagi nanti.', 429)

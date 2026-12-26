@@ -1,5 +1,5 @@
 // Finds board changes that already pass the placement rules. The AI helper only explains them and picks one.
-import { pinsOf, type Circuit } from './circuit.ts'
+import { caseOf, pinsOf, type Circuit } from './circuit.ts'
 import { checker, fixedToEdge, padsAt, resize, SIZE, type Layout, type Spot } from './placement.ts'
 
 export type Option = { text: string; layout: Layout; moved: number; wire: number }
@@ -30,7 +30,7 @@ export function suggest(c: Circuit, barrier: number | null, l: Layout, stuck: st
   /** The closest free place for one part, preferring short copper. */
   const settle = (x: Layout, ref: string, least = 0): Layout | null => {
     const p = part(ref), s = spot(x, ref); if (fixedToEdge(p)) return null
-    const turns = p.type === 'connector' || p.type === 'optocoupler' || p.type === 'ne555' ? [0] : [0, 90, 180, 270], places: [number, Spot][] = []
+    const turns = ['connector', 'dip6', 'dip8'].includes(caseOf(p)) ? [0] : [0, 90, 180, 270], places: [number, Spot][] = []
     for (const gap of [ROOM, undefined]) {
       for (const [dx, dy, d] of steps) {
         if (places.length >= 40) break

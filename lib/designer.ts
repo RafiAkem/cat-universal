@@ -27,11 +27,11 @@ If the request needs something outside the catalogue or limits below, or is not 
 Otherwise reply:
 {"title":string,"summary":string,
 "supplies":[{"plus":NET,"minus":NET,"volts":number,"external":boolean,"max_ma":number|null}],
-"parts":[{"ref":string,"type":string,"value":number|null,"color":string|null,"pins":[string]|null,"style":"header"|"db9"|null,"link":[int,int]|null,"purpose":string}],
+"parts":[{"ref":string,"type":string,"value":number|null,"position":number|null,"color":string|null,"pins":[string]|null,"style":"header"|"db9"|null,"link":[int,int]|null,"purpose":string}],
 "nets":[{"name":NET,"pins":["REF.PIN"]}],
 "signals":[{"name":string,"net":NET,"minus":NET,"low":number,"high":number,"hz":number|null}],
 "loads":[{"name":string,"from":NET,"to":NET,"ohms":number}],
-"expect":[{"text":string,"target":string,"when":[{"signal":string,"level":"high"|"low"}]|null,"phase":"high"|"low"|null,"min":number,"max":number,"unit":"V"|"mA"|"Hz"}],
+"expect":[{"text":string,"target":string,"when":[{"signal":string,"level":"high"|"low"}]|null,"phase":"high"|"low"|null,"at":[{"supply":NET,"volts":number}]|null,"min":number,"max":number,"unit":"V"|"mA"|"Hz"}],
 "notes":[string]}
 
 Catalogue (type, ref prefix, pins):
@@ -40,6 +40,16 @@ Catalogue (type, ref prefix, pins):
 - led LED: A, K. color red|yellow|green|blue|white. Forward voltage about 1.8 V red, 2.0 yellow, 2.1 green, 3.0 blue and white. Keep 3 to 15 mA.
 - diode D: A, K. 1N4148.
 - npn Q: C, B, E. BC547B, up to 80 mA.
+- pnp Q: C, B, E. BC557B, up to 80 mA. A switch on the plus side: E to plus, on when B is pulled about 0.7 V below E. A signal lower than the supply cannot turn it off directly.
+- nmos Q: S, G, D. 2N7000, up to 200 mA. Give the gate 4.5 V or more, because at 3.3 V some do not turn on; use npn there. Put a resistor of about 1e5 from G to S so an open input is off.
+- zener D: A, K. value is its voltage, 3.3 to 12. K to the positive side, with a series resistor giving 3 to 10 mA.
+- schottky D: A, K. 1N5819, 1 A, drops about 0.3 V. Good against reversed supply wires.
+- rectifier D: A, K. 1N4007, 1 A, drops about 0.7 V.
+- regulator U: OUT, GND, IN. 78L05, 5 V up to 100 mA from 7 V or more. Put 3.3e-7 F from IN to GND and 1e-7 F from OUT to GND. Its OUT net can power chips. It is not a supply entry.
+- opamp U: OUT1, INN1, INP1, GND, INP2, INN2, OUT2, VCC. LM358, two amplifiers, INN is minus and INP is plus. Output from 0 V to VCC - 1.5 V, up to 10 mA; inputs must also stay below VCC - 1.5 V. As a comparator, add a little feedback to INP if the input is slow. Unused half: INP2 to GND, INN2 to OUT2.
+- fastopto U: A, K, GND, VO, VE, VCC. 6N137 for serial data above 9600 baud. VCC and VE on a 5 V supply of the output side, 1e-7 F across VCC and GND, a pull-up of about 1000 ohm on VO. LED 7 to 10 mA. VO is low while its LED is on. Never connect NC1 or NC4.
+- trimmer RV: 1, W, 3. value 100 to 1000000 ohm (1, 2 or 5 times a power of ten), position 0 to 1 is where it is set, 0 puts W at 1. Use it when the user wants to adjust something. Expectations hold at the given position.
+- button SW: A, B. A push button on the board. It is an input by itself: use its ref as the signal in "when", high means pressed. Do not add a signal for it. Never connect A2 or B2.
 - ne555 U: GND, TRIG, OUT, RESET, CTRL, THRES, DISCH, VCC. Needs 4.5 V or more. OUT high is about VCC - 1.4 V. Tie RESET to VCC when unused, put 1e-8 F from CTRL to GND, and 1e-7 F across VCC and GND.
 - optocoupler U: A, K, E, C. CNY17-4, transistor output. Never connect NC or B. Give the LED 5 to 10 mA.
 - connector J: pins 1, 2, 3... "pins" lists 2 to 9 short labels in that order, for example ["+5V","GND"]. Label unused pins "NC" and leave them out of nets. style "db9" is a PC serial port and needs all 9 labels: ["DCD","RXD","TXD","DTR","GND","DSR","RTS","CTS","RI"]. link joins two pins with a fitted jumper; put the options in purpose.
@@ -52,12 +62,14 @@ Rules:
 - A supply that exists only inside connected equipment, such as the pull-up supply of a radio, has external true: its plus is not a net and not on a connector, and only loads may use it. Model an input with an internal pull-up as a load from that supply to the net. Never invent a connector pin that the real plug does not have.
 - A PC serial port has no supply pin. Take power from RTS as a supply of 10 V with max_ma 8, and tell the user that the program must switch RTS on.
 - With an optocoupler, both sides must be separate: different grounds, one connector per side, and a supply for each side even when the outside device provides it. State that supply in notes.
-- Buttons and switches are external: bring the contact to a connector and model it as a signal.
+- A push button may sit on the board (type button). Other switches are external: bring the contact to a connector and model it as a signal. A press lasts about 10 ms in the simulation, so a delay that runs on after a press cannot be proven.
+- At most 5 signals and buttons together.
 - "signals" become square waves in the simulation. Leave hz null for on/off inputs.
-- "expect" is measured in a SPICE simulation and must prove that the request is met: 1 to 12 checks, including both the on and off state when there is an input. At most 12. target is a net name for V, a part ref for mA, a net or LED ref for Hz. Voltages are measured against the minus of the same side. Use when only for on/off signals. It lists every condition that must hold together: with two inputs, name both and check all four combinations. For something that oscillates by itself, such as a 555 output or its LED, use phase to check its high or low level; never check it without phase or Hz. Use honest limits: about 20 percent around a requested frequency or time, never a range so wide that a broken circuit passes. LED current when off: 0 to 0.1 mA.
+- "expect" is measured in a SPICE simulation and must prove that the request is met: 1 to 12 checks, including both the on and off state when there is an input. At most 12. target is a net name for V, a part ref for mA, a net or LED ref for Hz. Voltages are measured against the minus of the same side. Use when only for on/off signals. Use at when the behaviour depends on a supply voltage, such as a low battery lamp: check it at a voltage on each side of the threshold. When lists every condition that must hold together: with two inputs, name both and check all four combinations. For something that oscillates by itself, such as a 555 output or its LED, use phase to check its high or low level; never check it without phase or Hz. Use honest limits: about 20 percent around a requested frequency or time, never a range so wide that a broken circuit passes. LED current when off: 0 to 0.1 mA.
 - RS-232 signals (DB9, seen from the PC): idle or mark is about -10 V, space is +10 V. TXD, RTS and DTR leave the PC, RXD, CTS, DSR and DCD enter it. Protect an optocoupler LED against reverse voltage with an antiparallel 1N4148. RXD must reach 3 V or more for space and 0.5 V or less for mark.
 - CAT interface facts. Kenwood ACC1, 6 pin DIN: 1 GND, 2 TXD (radio output), 3 RXD (radio input, internal pull-up to 5 V), 4 CTS, 5 RTS, 6 NC; join 4 and 5 on the board; its TTL is inverted: idle is LOW (0 V), space is HIGH (5 V). Yaesu FT-890/900, 6 pin mini-DIN: 1 GND, 2 serial out, 3 serial in, 4 PTT (active low); normal TTL: idle HIGH, space LOW. Icom CI-V, 3.5 mm: tip data both ways, sleeve GND, idle HIGH. For any other radio, use the pin names from the request, or generic names, and say in notes that the pinout must be checked.
 - A CAT interface isolates PC and radio with one optocoupler per direction. Work out for each direction which level lights the LED and what the output then does, so that mark stays mark. Use the DB9 port unless the request names USB or TTL. Model TXD of the PC as a signal from -10 to 10 V and TXD of the radio as a signal from 0 to 5 V, and check both levels in both directions.
+- hz of a signal is a square wave frequency, at most 20000. Serial data at N baud is N / 2 Hz, so 38400 baud is 19200.
 - 555 astable: f = 1.44 / ((R1 + 2 R2) C), R1 from VCC to DISCH, R2 from DISCH to THRES and TRIG joined, C from there to GND.
 - title, summary, purpose, text and notes are in simple Indonesian without dashes as punctuation. The summary says how the circuit works in 1 to 3 sentences, at most 350 characters. The schematic, PCB and simulation are produced from your data, so never say they are missing. Notes state only assumptions the user should confirm, such as a chosen voltage.`
 
