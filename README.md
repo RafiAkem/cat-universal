@@ -8,7 +8,8 @@ One isolated CAT interface board for Kenwood, Yaesu and Icom radios, plus a web 
 
 ## What it does
 
-- Pick a radio and see the patch wires and jumpers on a 3D board
+- Pick a radio and follow five steps: wires, jumpers, program settings and a check, beside a 3D board
+- Print the setup on one page to keep beside the radio
 - Tap any part on the 3D board to see what it is and what it does
 - Change a jumper and see whether the data still gets through, using ngspice results
 - Read an unlisted radio's manual with AI, from text or photos
@@ -53,6 +54,16 @@ Two real manuals were also tried with both models. The Japanese Kenwood TS-450/6
 
 `npm run eval -- 2` repeats the text cases, and `npm run eval -- 1 photo` sends them as images.
 
+## Made for older users
+
+Most users are older, so these rules hold on every page:
+
+- Three text sizes in the top bar, remembered in the browser. Sizes in the CSS are in rem, and drawings on a canvas use `useTextScale()` from `components/TextSize.tsx`. Check new pages at 390 px wide with the largest text.
+- Controls are at least 48 px high. Anything that can be dragged can also be done with buttons.
+- A result is never shown by colour alone.
+- Warnings come before the step they are about, and rarely needed parts are folded away with `.fold`.
+- The typeface is Atkinson Hyperlegible Next, drawn for readers with low vision. Shared colours and spacing are at the top of `app/globals.css`. All CSS files load on every page, so class names must be unique.
+
 ## Development
 
 - `npm test` runs the rule tests and browser tests with a fake AI. Run `npm run build`, `npm ci --prefix engine` and `npx playwright install chromium` first.
@@ -88,7 +99,7 @@ Models are typical ones. Heat, copper resistance and radio interference are not 
 
 ### Changing the board
 
-Parts on a finished board can be dragged, turned with R and moved with the arrow keys. No AI is involved in judging a move:
+Parts on a finished board can be chosen from a list and moved with arrow buttons, or dragged, turned with R and moved with the arrow keys. No AI is involved in judging a move:
 
 - `lib/placement.ts` runs in the browser on every move. It names overlaps, parts off the board, covered screw holes and broken isolation.
 - When the parts rest in a possible place, `/api/circuit/[id]/layout` routes the copper again and `engine/copper.mjs` compares it with the circuit. The downloads only change when that passes.
