@@ -6,6 +6,7 @@ import { describe, type Circuit } from '../lib/circuit'
 import { kinds, type Info } from '../lib/explain'
 import { applyChanges, canChange, none, step, type Changes } from '../lib/whatif'
 import type { JobView } from '../app/api/circuit/[id]/route'
+import type { Listed } from '../lib/jobs'
 import PartInfo from './PartInfo'
 import Progress from './Progress'
 import SimLab, { valueOf } from './SimLab'
@@ -105,7 +106,7 @@ const store = { get<T>(k: string, or: T): T { try { return JSON.parse(localStora
 const DRAFT = 'cat-draft', LIST = 'cat-circuits'
 
 export default function Builder() {
-  const [saved, setSaved] = useState<Saved[]>([])
+  const [saved, setSaved] = useState<Saved[]>([]), [shared, setShared] = useState<Listed[] | null>(null), [all, setAll] = useState(false)
   const keep = (f: (l: Saved[]) => Saved[]) => { const l = f(store.get<Saved[]>(LIST, [])).slice(0, 20); store.set(LIST, l); setSaved(l) }
   const [text, setText] = useState(''), [id, setId] = useState(''), [job, setJob] = useState<JobView | null>(null), [error, setError] = useState(''), [refused, setRefused] = useState(false), [sending, setSending] = useState(false), [opening, setOpening] = useState(false), [hint, setHint] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null), busy = sending || job?.state === 'busy' || (!!id && !job)
@@ -120,6 +121,12 @@ export default function Builder() {
     setSending(false)
   }
   const finished = job?.state === 'done'
+  // The server knows the circuits of every phone and computer. Without that list, this browser's own is shown.
+  useEffect(() => {
+    if (id) return
+    let off = false; fetch('api/circuit', { cache: 'no-store' }).then((r) => r.json()).then((d) => { if (!off && Array.isArray(d.circuits)) setShared(d.circuits) }).catch(() => {})
+    return () => { off = true }
+  }, [id])
   useEffect(() => {
     if (!id || finished) return
     let misses = 0, off = false, timer: ReturnType<typeof setTimeout>
@@ -137,6 +144,7 @@ export default function Builder() {
     poll(); return () => { off = true; clearTimeout(timer) }
   }, [id, finished])
   useEffect(() => { document.title = finished ? 'Selesai: ' + job.result.circuit.title : busy ? 'Sedang membuat rangkaian' : 'Buat rangkaian baru' }, [finished, busy, job])
+  const earlier: (Saved | Listed)[] = shared ?? saved
   if (opening) return <p className="opening" role="status">Membuka hasil...</p>
   if (busy) return <Progress data={job?.state === 'busy' ? job.progress : null} text={text} />
   if (job?.state === 'done') return <><Outcome key={id} id={id} d={job.result} unsaved={job.unsaved} /><section><button className="primary" onClick={() => { setJob(null); setText(''); remember(''); window.scrollTo({ top: 0 }) }}>Buat rangkaian lain</button></section></>
@@ -148,8 +156,8 @@ export default function Builder() {
       <textarea id="need" ref={box} rows={4} maxLength={1500} value={text} aria-describedby={hint ? 'hint' : undefined} onChange={(e) => { setText(e.target.value); store.set(DRAFT, e.target.value); setHint(false) }} />
       {hint && <p id="hint" className="bad" role="alert">Tulis dulu rangkaian yang dibutuhkan, atau ketuk salah satu contoh.</p>}
       <button className="primary">{error && !refused ? 'Coba lagi' : 'Buat rangkaian'}</button>
-      <p className="mut">Biasanya selesai dalam 1 sampai 3 menit.</p>
-      {saved.length > 0 && <div className="examples" data-testid="saved"><h2>Rangkaian sebelumnya</h2>{saved.map((x) => <button type="button" key={x.id} onClick={() => { setError(''); setText(''); setOpening(true); remember(x.id); window.scrollTo({ top: 0 }) }}><b>{x.title}</b><small>{new Date(x.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</small></button>)}</div>}
+      <p className="mut">Biasanya selesai dalam 30 detik sampai 2 menit.</p>
+      {earlier.length > 0 && <div className="examples" data-testid="saved"><h2>Rangkaian sebelumnya</h2>{shared && <p className="mut">Tersimpan 30 hari. Semua orang yang bisa masuk ke situs ini melihat daftar yang sama.</p>}{earlier.slice(0, all ? undefined : 6).map((x) => <button type="button" key={x.id} onClick={() => { setError(''); setText(''); setOpening(true); remember(x.id); window.scrollTo({ top: 0 }) }}><b>{x.title}</b><small>{'busy' in x && x.busy ? 'Sedang dibuat' : new Date(x.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</small></button>)}{!all && earlier.length > 6 && <button type="button" onClick={() => setAll(true)}>Lihat semua ({earlier.length})</button>}</div>}
       <div className="examples"><h2>Atau ketuk salah satu contoh</h2>{examples.map((x) => <button type="button" key={x} onClick={() => { setText(x); store.set(DRAFT, x); setHint(false); box.current?.scrollIntoView({ block: 'center' }) }}>{x}</button>)}</div>
       <details><summary>Apa saja yang bisa dibuat?</summary><p>Rangkaian DC 3 sampai 12 V, maksimal 30 komponen: resistor, kapasitor, trimpot, LED, dioda biasa, schottky, dan zener, transistor NPN dan PNP, MOSFET kecil, NE555, LM358, regulator 5 V, optocoupler biasa dan cepat, tombol, IC USB FT232RL, pin header, soket USB-B, dan DB9. Permintaan dikirim ke layanan AI.</p></details>
     </form>

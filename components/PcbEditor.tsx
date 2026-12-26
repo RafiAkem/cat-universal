@@ -82,7 +82,7 @@ export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt,
       <div className={'verdict ' + verdict} role="status" data-testid="verdict">
         {blocked ? <><b>Susunan ini belum bisa dipakai</b>{problems.slice(0, 4).map((p) => <span key={p.text}>{p.text}</span>)}{problems.length > 4 && <span>Dan {problems.length - 4} masalah lain.</span>}</>
           : route.state === 'failed' ? <><b>Susunan ini belum bisa dipakai</b><span>{route.text}</span>{route.nets.length > 0 && <span>Sambungan yang macet: {route.nets.join(', ')}. Beri ruang lebih di sekitarnya atau perbesar papan.</span>}<button type="button" onClick={() => setAgain((n) => n + 1)}>Coba lagi</button></>
-            : stale ? <><b>Posisinya aman</b><span>{dragging ? 'Lepaskan untuk membuat jalurnya.' : 'Membuat dan memeriksa jalur tembaga, sekitar 10 detik.'}</span></>
+            : stale ? <><b>Posisinya aman</b><span>{dragging ? 'Lepaskan untuk membuat jalurnya.' : `Membuat dan memeriksa jalur tembaga, sekitar ${circuit.parts.some((p) => p.type === 'ft232') ? 40 : 10} detik.`}</span></>
               : <><b>Susunan ini lolos pemeriksaan</b><span>Semua sambungan tersambung dan tidak ada yang bersentuhan. Berkas unduhan sesuai susunan ini.</span></>}
       </div>
       {canAsk && <div className="aid" data-testid="aid" aria-live="polite">

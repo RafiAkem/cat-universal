@@ -33,7 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // New values must prove themselves first, at the voltages the circuit was designed for
     const sim = raw.values ? await run<Sim>('sim.mjs', [], circuit, 20_000, undefined, stop.signal) : job.result.sim
     if (isError(sim) || sim.limits.length || sim.checks.some((x) => !x.pass)) return fail('Dengan nilai ini rangkaian tidak lolos simulasi, jadi belum disimpan.', 422)
-    const made = await buildBoard([next, JSON.stringify({ ...layout, barrier: built.board.barrier, holes: holesOf(layout.w, layout.h) })], circuit, 60_000, undefined, stop.signal)
+    const made = await buildBoard([next, JSON.stringify({ ...layout, barrier: built.board.barrier, holes: holesOf(layout.w, layout.h) })], circuit, 150_000, undefined, stop.signal)
     if (isError(made)) return Response.json({ error: 'Jalur tembaga belum bisa dibuat dengan susunan ini.', nets: made.nets ?? [] }, { status: 422 })
     if (stop.signal.aborted) return fail('Diganti susunan yang lebih baru.', 409)
     if (!saveJob(id, { ...job, files, unsaved: undefined, result: { ...job.result, circuit, sim, built: made } })) { jobs.set(id, job); return fail('Penyimpanan server bermasalah, jadi perubahan belum disimpan. Coba lagi nanti.', 500) }

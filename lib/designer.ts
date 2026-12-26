@@ -74,7 +74,7 @@ Rules:
 - 555 astable: f = 1.44 / ((R1 + 2 R2) C), R1 from VCC to DISCH, R2 from DISCH to THRES and TRIG joined, C from there to GND.
 - title, summary, purpose, text and notes are in simple Indonesian without dashes as punctuation. The summary says how the circuit works in 1 to 3 sentences, at most 350 characters. The schematic, PCB and simulation are produced from your data, so never say they are missing. Notes state only assumptions the user should confirm, such as a chosen voltage.`
 
-const SILENCE_MS = Number(process.env.AI_SILENCE_MS) || 30_000
+const SILENCE_MS = Number(process.env.AI_SILENCE_MS) || 30_000, FIRST_MS = Number(process.env.AI_FIRST_MS) || 120_000
 /** Reads a streamed chat reply and reports the text so far. */
 async function readStream(r: Response, onText: (t: string) => void, onData: () => void): Promise<string> {
   let text = '', rest = ''
@@ -96,11 +96,13 @@ export async function ask(messages: { role: string; content: string }[], onText:
   let status = 0
   // One retry covers short upstream outages. Key, balance and rate problems are reported at once.
   for (let i = 0; i < 2 && ![401, 402, 403, 429].includes(status); i++) {
-    // A large circuit can take the AI two minutes, but it keeps sending while it thinks. Only silence means it is stuck.
-    const stop = new AbortController(), limit = setTimeout(() => stop.abort(new Error('too long')), ms); let quiet = setTimeout(() => {}, 0)
-    const heard = () => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(new Error('no data')), SILENCE_MS) }
+    // A large circuit can take the AI two minutes. Some models send while they think. Others, such as Gemini, stay
+    // silent for 30 seconds or more first, so the short limit only counts once the answer has started.
+    const stop = new AbortController(), limit = setTimeout(() => stop.abort(new Error('too long')), ms).unref(); let quiet = setTimeout(() => {}, 0)
+    // Unreferenced, so a waiting answer does not hold up a server restart
+    const heard = (wait = SILENCE_MS) => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(new Error('no data')), wait).unref() }
     try {
-      heard(); const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: stop.signal })
+      heard(FIRST_MS); const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: stop.signal })
       status = r.status
       if (r.ok) { const text = await readStream(r, onText, heard); if (text) return text } else await r.body?.cancel()
     } catch (e) { status = 0; console.error('AI stream', (e as Error).message) } finally { clearTimeout(limit); clearTimeout(quiet) }
@@ -150,7 +152,7 @@ export async function design(request: string, dir: string, track = new Tracker()
         else why = [...sim.limits, ...sim.checks.filter((x) => !x.pass).map((x) => `"${x.text}" failed: ${x.target} measured ${x.low} to ${x.high} ${x.unit}, expected ${x.min} to ${x.max}.`)]
         if (!why.length && !isError(sim)) {
           track.enter('layout')
-          const built = await buildBoard([dir], circuit, 150_000, (s) => { if (s.includes('STAGE draw')) track.enter('draw'); else if (s.includes('layout try')) track.again() })
+          const built = await buildBoard([dir], circuit, 300_000, (s) => { if (s.includes('STAGE draw')) track.enter('draw'); else if (s.includes('layout try')) track.again() })
           if (!isError(built)) { track.finish(); return { circuit, sim, built, attempts: i } }
           why = [built.error]
         }
