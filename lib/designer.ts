@@ -71,17 +71,17 @@ async function readStream(r: Response, onText: (t: string) => void): Promise<str
   line(rest.trim())
   return text
 }
-async function ask(messages: { role: string; content: string }[], onText: (t: string) => void): Promise<string> {
+export async function ask(messages: { role: string; content: string }[], onText: (t: string) => void = () => {}, max_tokens = 16000, ms = 100_000): Promise<string> {
   // The designer can use a stronger model than the manual reader
   const own = !!process.env.CIRCUIT_AI_API_KEY, key = own ? process.env.CIRCUIT_AI_API_KEY : process.env.AI_API_KEY
   const base = (own ? process.env.CIRCUIT_AI_BASE_URL : process.env.AI_BASE_URL) ?? 'https://api.nusagate.com/v1', model = (own ? process.env.CIRCUIT_AI_MODEL : process.env.AI_MODEL) ?? 'deepseek-v4.1-flash'
   if (!key) throw new AiError('AI belum aktif. Isi AI_API_KEY di server.')
-  const body = JSON.stringify({ model, messages, max_tokens: 16000, reasoning_effort: 'low', stream: true })
+  const body = JSON.stringify({ model, messages, max_tokens, reasoning_effort: 'low', stream: true })
   let status = 0
   // One retry covers short upstream outages. Key, balance and rate problems are reported at once.
   for (let i = 0; i < 2 && ![401, 402, 403, 429].includes(status); i++) {
     try {
-      const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(100_000) })
+      const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(ms) })
       status = r.status
       if (r.ok) { const text = await readStream(r, onText); if (text) return text } else await r.body?.cancel()
     } catch (e) { status = 0; console.error('AI stream', (e as Error).message) }

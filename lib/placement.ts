@@ -31,15 +31,22 @@ export const fixedToEdge = (p: Part) => p.style === 'db9'
 /** Changes the board size. Connectors at the left and right edges stay at the edge. */
 export function resize(c: Circuit, l: Layout, w: number, h: number): Layout {
   const by = (w - l.w) / 2
-  return { w, h, parts: l.parts.map((s) => (c.parts.find((p) => p.ref === s.ref)?.type === 'connector' && Math.abs(s.x) > l.w / 2 - 8 ? { ...s, x: +(s.x + Math.sign(s.x) * by).toFixed(3) } : s)) }
+  return { w, h, parts: l.parts.map((s) => (c.parts.find((p) => p.ref === s.ref)?.type === 'connector' && Math.abs(s.x) > l.w / 2 - 8 ? { ...s, x: +(s.x + Math.sign(s.x) * by).toFixed(2) } : s)) }
 }
 
-export function checkPlacement(c: Circuit, barrier: number | null, l: Layout): Problem[] {
-  const out: Problem[] = [], { net, group } = groups(c), holes = holesOf(l.w, l.h)
+/** Prepares the rules for one circuit. "only" limits the check to one part, and "gap" asks for more room between parts. */
+export function checker(c: Circuit, barrier: number | null) {
+  const { net, group } = groups(c), first = c.parts.find((p) => p.type === 'optocoupler'), left = barrier !== null && isolated(c) && first ? group(net[first.ref + '.A']) : null
+  return (l: Layout, only?: string, gap = GAP) => problemsOf(c, l, { net, group, left, barrier, only, gap })
+}
+export const checkPlacement = (c: Circuit, barrier: number | null, l: Layout): Problem[] => checker(c, barrier)(l)
+type Rules = { net: Record<string, string>; group: (n: string) => string; left: string | null; barrier: number | null; only?: string; gap: number }
+function problemsOf(c: Circuit, l: Layout, { net, group, left, barrier, only, gap }: Rules): Problem[] {
+  const out: Problem[] = [], holes = holesOf(l.w, l.h)
   const items = l.parts.flatMap((s) => { const p = c.parts.find((x) => x.ref === s.ref); return p ? [{ s, p, o: outline(p, s.r) }] : [] })
-  const first = c.parts.find((p) => p.type === 'optocoupler'), left = barrier !== null && isolated(c) && first ? group(net[first.ref + '.A']) : null
   items.forEach(({ s, p, o }, i) => {
-    for (const b of items.slice(0, i)) if (Math.abs(s.x - b.s.x) < (o.w + b.o.w) / 2 + GAP && Math.abs(s.y - b.s.y) < (o.h + b.o.h) / 2 + GAP) out.push({ refs: [b.s.ref, s.ref], text: `${b.s.ref} dan ${s.ref} bertabrakan. Beri jarak di antaranya.` })
+    for (let k = 0; k < i; k++) { const b = items[k]; if ((!only || s.ref === only || b.s.ref === only) && Math.abs(s.x - b.s.x) < (o.w + b.o.w) / 2 + gap && Math.abs(s.y - b.s.y) < (o.h + b.o.h) / 2 + gap) out.push({ refs: [b.s.ref, s.ref], text: `${b.s.ref} dan ${s.ref} bertabrakan. Beri jarak di antaranya.` }) }
+    if (only && s.ref !== only) return
     const flush = fixedToEdge(p)
     if (flush && Math.abs(Math.abs(s.x) - (l.w / 2 - DB9.edge)) > 0.01) out.push({ refs: [s.ref], text: `${s.ref} harus tepat di tepi papan supaya kabelnya bisa masuk.` })
     if ((!flush && Math.abs(s.x) + o.w / 2 > l.w / 2 - EDGE) || Math.abs(s.y) + o.h / 2 > l.h / 2 - EDGE) out.push({ refs: [s.ref], text: `${s.ref} keluar dari papan. Geser ke dalam atau perbesar papan.` })
@@ -56,6 +63,6 @@ export function checkPlacement(c: Circuit, barrier: number | null, l: Layout): P
 export function readLayout(c: Circuit, raw: any): Layout | null {
   const size = (v: unknown) => Number.isInteger(v) && (v as number) >= SIZE.min && (v as number) <= SIZE.max, near = (v: unknown) => typeof v === 'number' && Math.abs(v) <= SIZE.max
   if (!size(raw?.w) || !size(raw?.h) || !Array.isArray(raw.parts) || raw.parts.length !== c.parts.length) return null
-  const parts = c.parts.map((p) => { const s = raw.parts.find((x: any) => x?.ref === p.ref); return s && near(s.x) && near(s.y) && [0, 90, 180, 270].includes(s.r) && (!fixedToEdge(p) || s.r === (s.x > 0 ? 90 : 270)) ? { ref: p.ref, x: +s.x.toFixed(3), y: +s.y.toFixed(3), r: s.r as number } : null })
+  const parts = c.parts.map((p) => { const s = raw.parts.find((x: any) => x?.ref === p.ref); return s && near(s.x) && near(s.y) && [0, 90, 180, 270].includes(s.r) && (!fixedToEdge(p) || s.r === (s.x > 0 ? 90 : 270)) ? { ref: p.ref, x: +s.x.toFixed(2), y: +s.y.toFixed(2), r: s.r as number } : null })
   return parts.every((s) => s !== null) ? { w: raw.w, h: raw.h, parts } : null
 }

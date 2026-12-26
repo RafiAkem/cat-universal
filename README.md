@@ -82,6 +82,8 @@ Parts on a finished board can be dragged, turned with R and moved with the arrow
 - `lib/placement.ts` runs in the browser on every move. It names overlaps, parts off the board, covered screw holes and broken isolation.
 - When the parts rest in a possible place, `/api/circuit/[id]/layout` routes the copper again and `engine/copper.mjs` compares it with the circuit. The downloads only change when that passes.
 
+When a layout fails, the user can ask the AI helper. `lib/suggest.ts` first works out changes that already pass the placement rules. The AI (`lib/helper.ts`) then explains the problem in plain words and picks one of them, so it cannot suggest an impossible move. Applied changes still go through routing and the copper check. Without the AI, or above `HELP_DAILY_LIMIT`, the user gets the automatic suggestion alone. The helper uses the same model as the circuit builder.
+
 Moving parts never changes the circuit, so the simulation result stays the same. The simulation does not model the copper itself.
 
 ### Saved circuits
