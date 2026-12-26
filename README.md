@@ -75,6 +75,17 @@ A sentence becomes a new schematic, PCB, parts list and simulation. The AI only 
 3. `engine/build.mjs` places and routes the board. `draw.mjs` draws the schematic in a classic style. `copper.mjs` and `draw.mjs` read the connections back from the finished drawings and compare them with the circuit.
 4. Any failure goes back to the AI, up to 4 tries in total.
 
+### Trying the circuit
+
+The page of a finished circuit is a small lab. Every change is a new ngspice run through `/api/circuit/[id]/simulate`:
+
+- Hold an input on or off, change a supply voltage, or tap a resistor or capacitor and change its value.
+- The copper on the 3D board is coloured by voltage, LEDs light with their current, and an overloaded part gets a red frame with the reason.
+- The tolerance test repeats the circuit about 24 times with parts that differ from their printed values: resistors 5%, large capacitors 20%, small ones 10%, and the spread of LED voltage, transistor gain and optocoupler transfer. Supplies stay exact.
+- New values can be saved when they pass. The schematic, PCB, parts list and files are then made again.
+
+Models are typical ones. Heat, copper resistance and radio interference are not simulated.
+
 ### Changing the board
 
 Parts on a finished board can be dragged, turned with R and moved with the arrow keys. No AI is involved in judging a move:
@@ -84,7 +95,7 @@ Parts on a finished board can be dragged, turned with R and moved with the arrow
 
 When a layout fails, the user can ask the AI helper. `lib/suggest.ts` first works out changes that already pass the placement rules. The AI (`lib/helper.ts`) then explains the problem in plain words and picks one of them, so it cannot suggest an impossible move. Applied changes still go through routing and the copper check. Without the AI, or above `HELP_DAILY_LIMIT`, the user gets the automatic suggestion alone. The helper uses the same model as the circuit builder.
 
-Moving parts never changes the circuit, so the simulation result stays the same. The simulation does not model the copper itself.
+Moving parts never changes the circuit, so the simulation result stays the same.
 
 ### Saved circuits
 

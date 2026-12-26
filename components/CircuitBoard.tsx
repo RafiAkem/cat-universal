@@ -7,7 +7,7 @@ import type { Built } from '../lib/designer'
 import type { Part } from '../lib/circuit'
 
 type Board = Built['board']
-type Api = { light: (on: Record<string, number>) => void; flip: () => void; select: (ref: string | null) => void; zoom: (by: number) => void; dispose: () => void }
+type Api = { volts: (v: number[] | null, low: number, high: number) => void; mark: (refs: string[]) => void; light: (on: Record<string, number>) => void; flip: () => void; select: (ref: string | null) => void; zoom: (by: number) => void; dispose: () => void }
 const mat = (c: string, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.55, ...o })
 const mesh = (g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); return o }
 const digits = ['#161616', '#6b3a1e', '#c22d20', '#e8731a', '#f2c418', '#2f8f46', '#2458b8', '#7a3fa0', '#8b9096', '#f4f4f4']
@@ -57,7 +57,9 @@ function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => voi
   for (const [i, x, y, z] of [[2.4, 30, -40, 80], [1.2, -30, 40, -80]]) { const l = new T.DirectionalLight('#fff', i); l.position.set(x, y, z); scene.add(l) }
   board.add(mesh(new T.BoxGeometry(d.w, d.h, 1.6), mat('#1f5a3c', { roughness: 0.7 }), 0, 0, -0.8))
   if (d.barrier !== null) for (let y = -d.h / 2 + 2; y < d.h / 2 - 1; y += 3) board.add(mesh(new T.BoxGeometry(0.35, 1.6, 0.05), white, d.barrier, y, 0.03))
-  for (const [x1, y1, x2, y2, top, w] of d.traces) { const l = Math.hypot(x2 - x1, y2 - y1); if (l < 0.01) continue; const o = mesh(new T.BoxGeometry(l + w * 0.6, w, 0.08), copper, (x1 + x2) / 2, (y1 + y2) / 2, top ? 0.05 : -1.65); o.rotation.z = Math.atan2(y2 - y1, x2 - x1); board.add(o) }
+  // One material per net, so its copper can show the voltage
+  const nets = new Map<number, T.MeshStandardMaterial>(), metal = (n: number | undefined) => { if (n === undefined || n < 0) return copper; if (!nets.has(n)) nets.set(n, copper.clone()); return nets.get(n)! }
+  for (const [x1, y1, x2, y2, top, w, net] of d.traces) { const l = Math.hypot(x2 - x1, y2 - y1); if (l < 0.01) continue; const o = mesh(new T.BoxGeometry(l + w * 0.6, w, 0.08), metal(net), (x1 + x2) / 2, (y1 + y2) / 2, top ? 0.05 : -1.65); o.rotation.z = Math.atan2(y2 - y1, x2 - x1); board.add(o) }
   for (const p of d.pads) board.add(up(0.8, 1.9, gold, p[0], p[1], -0.8)); for (const v of d.vias) board.add(up(0.45, 1.9, gold, v[0], v[1], -0.8))
   for (const [x, y] of d.holes) board.add(up(3, 1.64, gold, x, y, -0.8), up(1.6, 1.7, mat('#e8edf0'), x, y, -0.8))
   const height: Partial<Record<Part['type'], number>> = { resistor: 2.5, diode: 2.2, capacitor: 3.3, led: 3.6, npn: 3.3, ne555: 6.2, optocoupler: 5 }
@@ -73,20 +75,25 @@ function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => voi
   const ex = explore({ canvas: ren.domElement, cam, board, ctl, draw, onPick })
   const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; ren.setPixelRatio(Math.min(2, devicePixelRatio)); ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); ex.distance(2.05 * Math.max(d.h + 8, (d.w + 8) / cam.aspect)) }
   const ro = new ResizeObserver(size); ro.observe(el); ctl.addEventListener('change', draw); size()
+  const cold = new T.Color('#2f6bff'), hot = new T.Color('#ffc21a')
   return {
+    volts(v, low, high) { for (const [n, m] of nets) { if (v && v[n] !== undefined) { m.color.lerpColors(cold, hot, Math.max(0, Math.min(1, (v[n] - low) / (high - low || 1)))); m.emissive.copy(m.color); m.emissiveIntensity = 0.45 } else { m.color.copy(copper.color); m.emissiveIntensity = 0 } } draw() },
+    mark: ex.mark,
     light(on) { for (const [n, m] of Object.entries(lamps)) m.emissiveIntensity = Math.min(1.6, (on[n] ?? 0) / 5); draw() },
     flip() { board.rotation.y = board.rotation.y ? 0 : Math.PI; ex.zoom(1) },
     select: ex.select, zoom: ex.zoom,
     dispose() { ex.dispose(); ro.disconnect(); cancelAnimationFrame(queued); ctl.dispose(); scene.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose() } }); ren.dispose(); ren.domElement.remove() },
   }
 }
-export default function CircuitBoard({ board, leds, picked, onPick }: { board: Board; leds: Record<string, number>; picked: string | null; onPick: (ref: string | null) => void }) {
-  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef({ leds, picked, onPick }); latest.current = { leds, picked, onPick }
+export default function CircuitBoard({ board, leds, volts, range, broken, picked, onPick }: { board: Board; leds: Record<string, number>; volts: number[] | null; range: [number, number]; broken: string[]; picked: string | null; onPick: (ref: string | null) => void }) {
+  const el = useRef<HTMLDivElement>(null), api = useRef<Api | null>(null), latest = useRef({ leds, volts, range, broken, picked, onPick }); latest.current = { leds, volts, range, broken, picked, onPick }
   useEffect(() => {
-    try { api.current = build(el.current!, board, (r) => latest.current.onPick(r)); api.current.light(latest.current.leds); api.current.select(latest.current.picked) } catch (e) { console.error(e); el.current!.textContent = 'Tampilan 3D tidak didukung di browser ini.' }
+    try { api.current = build(el.current!, board, (r) => latest.current.onPick(r)); const now = latest.current; api.current.light(now.leds); api.current.volts(now.volts, ...now.range); api.current.mark(now.broken); api.current.select(latest.current.picked) } catch (e) { console.error(e); el.current!.textContent = 'Tampilan 3D tidak didukung di browser ini.' }
     return () => { api.current?.dispose(); api.current = null }
   }, [board])
-  useEffect(() => { api.current?.light(leds) }, [leds])
+  useEffect(() => { api.current?.light(leds); api.current?.volts(volts, ...range) }, [leds, volts, range])
+  useEffect(() => { api.current?.mark(broken) }, [broken])
   useEffect(() => { api.current?.select(picked) }, [picked])
-  return <div className="view"><div ref={el} className="canvas" role="img" aria-label="Papan PCB baru dalam 3D" /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>-</button></div></div>
+  const v = (x: number) => String(+x.toFixed(1)).replace('.', ',')
+  return <div className="view">{volts && <p className="scale" title="Warna jalur mengikuti tegangan"><span>{v(range[0])} V</span><i /><span>{v(range[1])} V</span></p>}<div ref={el} className="canvas" role="img" aria-label="Papan PCB baru dalam 3D" /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>-</button></div></div>
 }

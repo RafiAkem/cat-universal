@@ -41,7 +41,9 @@ const required = (p: Part) => (p.type === 'connector' ? [] : pinMap[p.type].filt
 
 const e24 = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91]
 const e6 = [10, 15, 22, 33, 47, 68]
-const nearest = (v: number, series: number[]) => {
+/** Stocked values: E24 for resistors, E6 for capacitors. */
+export const series = (t: PartType) => (t === 'resistor' ? e24 : e6)
+export const nearest = (v: number, series: number[]) => {
   const e = Math.floor(Math.log10(v)) - 1
   let best = 0, d = Infinity
   for (const k of [e, e + 1]) for (const m of series) {

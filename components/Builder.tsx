@@ -4,9 +4,11 @@ import dynamic from 'next/dynamic'
 import type { Built, Design, Sim } from '../lib/designer'
 import { describe, type Circuit } from '../lib/circuit'
 import { kinds, type Info } from '../lib/explain'
+import { applyChanges, canChange, none, step, type Changes } from '../lib/whatif'
 import type { JobView } from '../app/api/circuit/[id]/route'
 import PartInfo from './PartInfo'
 import Progress from './Progress'
+import SimLab, { valueOf } from './SimLab'
 
 const CircuitBoard = dynamic(() => import('./CircuitBoard'), { ssr: false, loading: () => <div className="view" /> })
 const PcbEditor = dynamic(() => import('./PcbEditor'), { ssr: false, loading: () => <div className="panel empty">Memuat papan...</div> })
@@ -40,28 +42,51 @@ function Scope({ sim, t, setT }: { sim: Sim; t: number; setT: (f: (t: number) =>
   return <div className="panel"><div className="bar"><button className="primary" onClick={() => setPlaying(!playing)}>{playing ? 'Jeda' : 'Putar'}</button><input type="range" min={0} max={999} value={Math.round(t * 999)} onChange={(e) => { const v = +e.target.value / 1000; setPlaying(false); setT(() => v) }} aria-label="Posisi simulasi" /><span className="time">{sim.end < 1 ? `${num(s * 1000)} ms` : `${num(s)} detik`}</span></div><canvas ref={cv} style={{ height: sim.traces.length * ROW }} role="img" aria-label="Grafik tegangan dan arus" /></div>
 }
 
-function explain(c: Circuit, ref: string, leds: Record<string, number>): Info | null {
+function explain(c: Circuit, ref: string, volts: Record<string, number>, amps: Record<string, number>): Info | null {
   const p = c.parts.find((x) => x.ref === ref); if (!p) return null
-  const links = c.nets.flatMap((n) => n.pins.filter((q) => q.startsWith(ref + '.')).map((q) => { const pin = q.split('.')[1]; return { pin: p.type === 'connector' ? `${pin} ${p.pins![+pin - 1]}` : pin, to: `ke ${n.pins.filter((x) => x !== q).map((x) => x.replace('.', ' pin ')).join(', ')}` } }))
-  return { ref, ...describe(p), what: kinds[p.type], purpose: p.purpose, links, now: ref in leds ? `Arus di simulasi sekarang ${num(leds[ref])} mA.` : undefined }
+  const links = c.nets.flatMap((n) => n.pins.filter((q) => q.startsWith(ref + '.')).map((q) => { const pin = q.split('.')[1]; return { pin: p.type === 'connector' ? `${pin} ${p.pins![+pin - 1]}` : pin, to: `ke ${n.pins.filter((x) => x !== q).map((x) => x.replace('.', ' pin ')).join(', ')}${n.name in volts ? `, sekarang ${num(volts[n.name])} V` : ''}` } }))
+  return { ref, ...describe(p), what: kinds[p.type], purpose: p.purpose, links, now: ref in amps ? `Arus di simulasi sekarang ${num(amps[ref])} mA.` : undefined }
 }
 function Outcome({ id, d }: { id: string; d: Design }) {
   // The version makes the browser fetch the drawings and files again after the board changed
-  const { circuit: c, sim } = d, [built, setBuilt] = useState(d.built), [version, setVersion] = useState(0), [picked, setPicked] = useState<string | null>(null), [t, setT] = useState(0.5), url = (f: string) => `api/circuit/${id}/${f}${version ? `?v=${version}` : ''}`
-  const onBuilt = (b: Built) => { setBuilt(b); setVersion((v) => v + 1) }
-  const leds = useMemo(() => Object.fromEntries(sim.traces.filter((q) => q.unit === 'mA').map((q) => [q.name, q.data[Math.min(q.data.length - 1, Math.floor(t * q.data.length))]])), [sim, t])
+  const [made, setMade] = useState(d), { circuit: base, built } = made, [version, setVersion] = useState(0), [picked, setPicked] = useState<string | null>(null), [t, setT] = useState(0.5), url = (f: string) => `api/circuit/${id}/${f}${version ? `?v=${version}` : ''}`
+  const [changes, setChanges] = useState<Changes>(none), [tried, setTried] = useState<{ key: string; sim: Sim } | null>(null), [failed, setFailed] = useState('')
+  const c = useMemo(() => applyChanges(base, changes)?.circuit ?? base, [base, changes]), key = JSON.stringify(changes), plain = key === JSON.stringify(none) && !!made.sim.live, sim = plain ? made.sim : (tried?.sim ?? made.sim), busy = !plain && tried?.key !== key && !failed
+  const onBuilt = (b: Built) => { setMade((m) => ({ ...m, built: b })); setVersion((v) => v + 1) }
+  useEffect(() => {
+    setFailed(''); if (plain) { setTried(null); return }
+    const a = new AbortController(); let timer: ReturnType<typeof setTimeout>, tries = 0
+    const go = async () => {
+      const r = await fetch(`api/circuit/${id}/simulate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: key, signal: a.signal }).catch(() => null), x = await r?.json().catch(() => null)
+      if (a.signal.aborted) return
+      if (r?.ok) setTried({ key, sim: x }); else if (r?.status === 429 && ++tries < 5) timer = setTimeout(go, 1500); else setFailed(x?.error ?? 'Tidak bisa terhubung ke server. Coba lagi.')
+    }
+    timer = setTimeout(go, 250); return () => { a.abort(); clearTimeout(timer) }
+  }, [key, plain, id])
+  const save = async () => {
+    const r = await fetch(`api/circuit/${id}/layout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ w: built.board.w, h: built.board.h, parts: built.board.parts.map((q) => ({ ref: q.p.ref, x: q.x, y: q.y, r: q.r })), values: changes.values }) }).catch(() => null), x = await r?.json().catch(() => null)
+    if (!r?.ok) return (x?.error as string) ?? 'Tidak bisa terhubung ke server. Coba lagi.'
+    setMade((m) => ({ ...m, circuit: x.circuit, sim: x.sim, built: x.built })); setVersion((v) => v + 1); setChanges((k) => ({ ...k, values: {} })); return null
+  }
+  // What the circuit does at the chosen moment
+  const at = (a: number[]) => a[Math.min(a.length - 1, Math.floor(t * a.length))], live = sim.live
+  const now = useMemo(() => { const f = (o: Record<string, number[]>) => Object.fromEntries(Object.entries(o).map(([k, a]) => [k, at(a)])); return live ? { volts: f(live.nets), amps: f(live.parts) } : { volts: {}, amps: {} } }, [live, t])
+  const leds = useMemo(() => Object.fromEntries(c.parts.filter((p) => p.type === 'led').map((p) => [p.ref, now.amps[p.ref] ?? at(sim.traces.find((q) => q.name === p.ref)?.data ?? [0])])), [c, now, sim])
+  const range = useMemo<[number, number]>(() => { const all = live ? Object.values(live.nets).flat() : [0]; return [Math.min(0, ...all), Math.max(1, ...all)] }, [live]), perNet = useMemo(() => (live ? c.nets.map((n) => now.volts[n.name]) : null), [live, c, now]), broken = useMemo(() => (sim.broken ?? []).map((b) => b.ref), [sim])
+  const part = c.parts.find((p) => p.ref === picked), adjust = (by: 1 | -1) => { const v = step(part!, by), { [part!.ref]: _, ...rest } = changes.values; setChanges({ ...changes, values: v === base.parts.find((p) => p.ref === part!.ref)!.value ? rest : { ...rest, [part!.ref]: v } }) }
   const top = useRef<HTMLHeadingElement>(null)
   useEffect(() => { top.current?.focus({ preventScroll: true }); top.current?.parentElement?.scrollIntoView({ block: 'start' }) }, [])
   return (
     <div data-testid="result">
       <section className="ready"><p className="ok">Rangkaian selesai dan lolos simulasi</p><h2 ref={top} tabIndex={-1}>{c.title}</h2><p>{c.summary}</p>
         <nav className="jump" aria-label="Isi hasil"><a href="#skema">Lihat skema</a><a href="#pcb">Lihat PCB</a><a href="#komponen">Komponen</a><a href="#unduh">Unduh</a></nav>
-        <div className="work"><div className="stage"><CircuitBoard board={built.board} leds={leds} picked={picked} onPick={setPicked} /><PartInfo refs={c.parts.map((p) => p.ref)} info={picked ? explain(c, picked, leds) : null} onPick={setPicked} /></div><div className="setup"><h2>Hasil simulasi</h2><ul className="tests">{sim.checks.map((x) => <li key={x.text + x.target}><b className={x.pass ? 'ok' : 'bad'}>{x.pass ? 'Lolos' : 'Gagal'}</b> {x.text}<small>{x.target}: {num(x.low) === num(x.high) ? num(x.low) : `${num(x.low)} sampai ${num(x.high)}`} {x.unit}, batas {num(x.min)} sampai {num(x.max)} {x.unit}</small></li>)}</ul>
-          <h2>Papan</h2><p>{built.board.w} x {built.board.h} mm, dua lapis. Jarak antar jalur minimal {num(built.gap)} mm.{built.isolation !== null && ` Jarak isolasi ${num(built.isolation)} mm.`}</p></div></div>
+        <div className="work"><div className="stage"><CircuitBoard board={built.board} leds={leds} volts={perNet} range={range} broken={broken} picked={picked} onPick={setPicked} />
+          <PartInfo refs={c.parts.map((p) => p.ref)} info={picked ? explain(c, picked, now.volts, now.amps) : null} onPick={setPicked}>{part && canChange(part) && <div className="value" role="group" aria-label={`Nilai ${part.ref}`}><button aria-label="Kurangi nilai" onClick={() => adjust(-1)} disabled={step(part, -1) === part.value}>-</button><b data-testid="value">{valueOf(c, part.ref)}</b><button aria-label="Tambah nilai" onClick={() => adjust(1)} disabled={step(part, 1) === part.value}>+</button></div>}</PartInfo></div>
+          <SimLab id={id} base={base} circuit={c} sim={sim} busy={busy} error={failed} changes={changes} onChange={setChanges} onSave={save} /></div>
       </section>
-      <section><h2>Simulasi</h2><Scope sim={sim} t={t} setT={setT} /><p className="mut">Dihitung dengan ngspice memakai model komponen tipikal. Sinyal masukan dan beban di sini adalah model.</p></section>
+      <section><h2>Grafik</h2><Scope sim={sim} t={t} setT={setT} /><p className="mut">Dihitung dengan ngspice memakai model komponen tipikal. Warna jalur di papan mengikuti tegangan pada saat ini. Sinyal masukan dan beban di sini adalah model.{base.signals.some((q) => (q.hz ?? 0) > 500) && ' Sinyalnya terlalu cepat untuk terlihat utuh di papan dan grafik.'}</p></section>
       <section id="skema"><h2>Skema</h2><p className="mut">Ketuk gambar untuk membukanya lebih besar.</p><a className="sheet" href={url('skema.svg')} target="_blank"><img src={url('skema.svg')} alt={`Skema ${c.title}`} /></a></section>
-      <section id="pcb"><h2>PCB</h2><p className="mut">Geser komponen untuk mengubah susunannya. Rangkaiannya tetap sama, dan setiap perubahan langsung diperiksa.</p><PcbEditor id={id} circuit={c} built={built} picked={picked} onPick={setPicked} onBuilt={onBuilt} /><h3 className="after">Hasil cetak</h3><p className="mut">Hijau terang adalah jalur tembaga. Area besar di belakang adalah ground.</p><a className="sheet pcb" href={url('pcb.svg')} target="_blank"><img src={url('pcb.svg')} alt={`Jalur PCB ${c.title}`} /></a></section>
+      <section id="pcb"><h2>PCB</h2><p className="mut">Geser komponen untuk mengubah susunannya. Rangkaiannya tetap sama, dan setiap perubahan langsung diperiksa.</p><p>{built.board.w} x {built.board.h} mm, dua lapis. Jarak antar jalur minimal {num(built.gap)} mm.{built.isolation !== null && ` Jarak isolasi ${num(built.isolation)} mm.`}</p><PcbEditor id={id} circuit={base} built={built} picked={picked} onPick={setPicked} onBuilt={onBuilt} /><h3 className="after">Hasil cetak</h3><p className="mut">Hijau terang adalah jalur tembaga. Area besar di belakang adalah ground.</p><a className="sheet pcb" href={url('pcb.svg')} target="_blank"><img src={url('pcb.svg')} alt={`Jalur PCB ${c.title}`} /></a></section>
       <section className="split">
         <div id="komponen"><h2>Komponen</h2><table><thead><tr><th>Komponen</th><th>Jumlah</th><th>Kode dan fungsi</th></tr></thead><tbody>{built.bom.map((b) => <tr key={b.name + b.note}><td>{b.name}<small>{b.note}</small></td><td>{b.refs.length}</td><td>{b.purpose.map((p) => <div key={p}>{p}</div>)}</td></tr>)}</tbody></table></div>
         <div id="unduh"><h2>Unduh</h2><ul className="files big">{files.map(([f, n, x]) => <li key={f}><a href={url(f)} download={f}>{n}</a><small>{x}</small></li>)}</ul>

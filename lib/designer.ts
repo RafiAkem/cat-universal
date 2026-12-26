@@ -4,10 +4,12 @@ import { writeFileSync } from 'fs'
 import path from 'path'
 import { checkRules, circuitSchema, standardize, tidy, type Circuit, type Part } from './circuit.ts'
 import { AiError } from './ai.ts'
+import type { Broken, Live } from './whatif.ts'
 import { Tracker } from './progress.ts'
 
-export type Check = Circuit['expect'][number] & { pass: boolean; low: number; high: number }
-export type Sim = { end: number; limits: string[]; checks: Check[]; traces: { name: string; unit: 'V' | 'mA'; data: number[] }[] }
+export type Check = Circuit['expect'][number] & { pass: boolean | null; low: number; high: number }
+/** "pass" is null when a held input keeps the check from ever applying. Results saved by older versions lack broken and live. */
+export type Sim = { end: number; limits: string[]; broken?: Broken[]; live?: Live; checks: Check[]; traces: { name: string; unit: 'V' | 'mA'; data: number[] }[] }
 /** Each trace is [x1, y1, x2, y2, top, width, net index] and each via [x, y, net index]. */
 export type Built = {
   board: { w: number; h: number; holes: number[][]; barrier: number | null; parts: { p: Part; x: number; y: number; r: number }[]; pads: number[][]; vias: number[][]; traces: number[][] }
