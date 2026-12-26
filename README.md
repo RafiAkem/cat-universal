@@ -1,13 +1,54 @@
 # CAT Universal
 
-Web app: pick a radio or read its manual with AI, see the wiring and jumpers, check the simulation, download the PCB files.
-The board has only been simulated. It has not been built or tested on a real radio.
+One isolated CAT interface board for Kenwood, Yaesu and Icom radios, plus a web app that shows how to set it up. The app is in Indonesian.
 
-- `npm run dev` / `npm run build`, then `npm start`
-- `npm test` checks the rules and the production build in a browser, with a fake AI
-- `npm run eval` checks the real AI on known manual excerpts (needs `.env.local`, copy `.env.example`)
-- The AI only extracts quoted facts (`lib/ai.ts`). `lib/profile.ts` decides wiring and jumpers and stops on anything unknown.
-- Live simulation needs `hardware/ngspice.mjs` on the server. Rate limits trust `x-real-ip`, so set it in the reverse proxy.
-- `npm run fetch:ngspice && npm run data` rebuilds the simulation, schematic and board data
-- `hardware/` holds the tscircuit source, the netlist and the built circuit. Rebuild `circuit.json` and `universal.cir` there first when the circuit changes.
-- Radio profiles: `lib/radios.ts` (wiring, sources) and `scripts/generate.mjs` (radio model). Keep the recommended jumpers equal in both.
+> **Not built yet.** The circuit has passed ngspice simulation only. It has not been assembled or tested on a real radio. Check pins and voltages against your radio's manual before connecting anything.
+
+![App screenshot](docs/screenshot.png)
+
+## What it does
+
+- Pick a radio and see the patch wires and jumpers on a 3D board
+- Change a jumper and see whether the data still gets through, using ngspice results
+- Read an unlisted radio's manual with AI, from text or photos
+- Download the Gerbers, KiCad project, schematic and parts list
+
+| Profile | Radios | JP1, JP2 | JP3 | JP4 | Simulated at |
+|---|---|---|---|---|---|
+| Kenwood ACC1 | TS-450, TS-690, TS-850 | I (inverted) | off | on | 4800 baud |
+| Yaesu 6 pin | FT-890, FT-900 | N (normal) | off | on | 4800 baud |
+| Yaesu 8 pin | FT-817, FT-857, FT-897 | N | off | on | 38400 baud |
+| Icom CI-V | REMOTE jack | N | on | off | 19200 baud |
+
+The board is for 5 V TTL CAT ports. Radios with USB or RS-232 do not need it. The isolation breaks ground loops. It is not mains safety isolation.
+
+## Run it
+
+Needs Node.js 22.18 or newer.
+
+```bash
+npm ci
+npm run fetch:ngspice   # 17 MB, used for live simulation
+npm run build
+npm start
+```
+
+The built-in profiles work without an API key. For the manual reader, copy `.env.example` to `.env.local` and set `AI_API_KEY`. Any OpenAI-compatible API works through `AI_BASE_URL` and `AI_MODEL`. The model must accept images to read photos.
+
+## How the AI is used
+
+The AI only extracts facts with quotes from the manual (`lib/ai.ts`). Ordinary code picks the wiring and jumpers (`lib/profile.ts`) and stops when something is unknown, contradictory or above 5 V. The user then compares each quote with the manual. Quotes from photos cannot be checked by code.
+
+Accuracy with a real model has not been measured yet. `npm run eval` runs the 8 cases in `eval/`.
+
+## Development
+
+- `npm test` runs the rule tests and browser tests with a fake AI. Run `npm run build` and `npx playwright install chromium` first.
+- `npm run data` rebuilds the board data, schematic SVG and simulation results from `hardware/`.
+- `hardware/` holds the [tscircuit](https://tscircuit.com) source, the netlist and the built circuit. If the circuit changes, rebuild `circuit.json` and `universal.cir` first.
+- Keep the recommended jumpers equal in `lib/radios.ts` and `scripts/generate.mjs`.
+- Rate limits trust `x-real-ip`, so set that header in your reverse proxy.
+
+## Credits
+
+Inspired by the [DK7IN CAT interface](https://www.qsl.net/dk7in/CAT_e.html). Built with tscircuit, ngspice, Next.js and Three.js. Pinout sources are linked in `lib/radios.ts`.

@@ -3,8 +3,7 @@ import http from 'http'
 import fs from 'fs'
 import assert from 'assert'
 import {spawn} from 'child_process'
-import {createRequire} from 'module'
-const {chromium}=createRequire(process.env.PLAYWRIGHT_FROM??'/home/akem/projects/pcb-ai-demo/')('playwright')
+import {chromium} from 'playwright'
 // Fake AI: replies are queued per test, requests are recorded
 const queue=[],seen=[]
 const ai=http.createServer((q,s)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{seen.push({auth:q.headers.authorization,body:JSON.parse(b)});const r=queue.shift()??{status:500};s.writeHead(r.status??200,{'content-type':'application/json'});s.end(JSON.stringify({choices:[{message:{content:r.content}}]}))})}).listen(0,'127.0.0.1')
@@ -13,8 +12,7 @@ const port=4300+Math.floor(Math.random()*500),base=`http://127.0.0.1:${port}/`
 const app=spawn('node',['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{env:{...process.env,AI_API_KEY:'test-key',AI_BASE_URL:`http://127.0.0.1:${ai.address().port}`,AI_MODEL:'fake'},stdio:['ignore','ignore','inherit']})
 process.on('exit',()=>app.kill())
 for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
-const exe=process.env.CHROME??process.env.HOME+'/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell'
-const b=await chromium.launch({executablePath:exe,args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}),errors=[]
+const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}),errors=[]
 const open=async(w,h,q='')=>{const p=await b.newPage({viewport:{width:w,height:h}});p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&errors.push(m.text()));p.on('response',r=>r.status()>=400&&errors.push(r.status()+' '+r.url()));await p.goto(base+q);await p.waitForSelector('[data-testid=cmd]');await p.waitForSelector('.canvas canvas');return p}
 const read=p=>p.evaluate(()=>['radio','cmd','pc','reply'].map(k=>document.querySelector(`[data-testid=${k}]`).textContent))
 const want={kenwood:['FA;','FA00007074000;'],yaesu6:['00 00 00 00 FA','01 40 74 00 01'],yaesu8:['00 00 00 00 03','01 40 74 00 01'],icom:['FE FE 58 E0 03 FD','FE FE 58 E0 03 FD FE FE E0 58 03 00 40 07 14 00 FD']}
