@@ -3,7 +3,7 @@ import { fail } from '../../../../lib/limit'
 import type { Design } from '../../../../lib/designer'
 import type { Progress } from '../../../../lib/progress'
 
-export type JobView = { state: 'busy'; text: string; progress: Progress } | { state: 'done'; text: string; result: Design } | { state: 'failed'; text: string; error: string; refused: boolean }
+export type JobView = { state: 'busy'; text: string; progress: Progress } | { state: 'done'; text: string; result: Design; unsaved?: boolean } | { state: 'failed'; text: string; error: string; refused: boolean }
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const job = findJob((await params).id)

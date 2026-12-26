@@ -23,6 +23,7 @@ export function step(p: Part, by: 1 | -1): number {
 
 /** Applies changes sent by a browser. Null when they do not fit this circuit. */
 export function applyChanges(c: Circuit, raw: any): { circuit: Circuit; hold: Hold } | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const entries = (x: unknown) => (x === undefined ? [] : x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(x) : null), values = entries(raw?.values), volts = entries(raw?.volts), hold = entries(raw?.hold), turn = entries(raw?.turn)
   if (!values || !volts || !hold || !turn) return null
   for (const [ref, v] of turn) if (!c.parts.some((p) => p.ref === ref && p.type === 'trimmer') || typeof v !== 'number' || !(v >= 0 && v <= 1)) return null

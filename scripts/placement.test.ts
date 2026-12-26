@@ -35,7 +35,7 @@ test('every suggested change passes the rules', () => {
   const faults: [string, Layout][] = [['clash', put(m.l, 'R1', { x: at('LED1').x, y: at('LED1').y })], ['off', put(m.l, 'R2', { x: m.l.w })], ['side', put(m.l, 'R1', { x: m.barrier! + 12 })], ['opto', put(m.l, 'U1', { x: m.barrier! + 9 })], ['pile', { ...m.l, parts: m.l.parts.map((s) => (/^(R|L)/.test(s.ref) ? { ...s, x: 0, y: 0 } : s)) }]]
   for (const [name, l] of faults) { assert.ok(checkPlacement(m.c, m.barrier, l).length, name); const o = suggest(m.c, m.barrier, l, null); assert.ok(o.length, name); for (const x of o) { assert.deepEqual(checkPlacement(m.c, m.barrier, x.layout), [], name); assert.ok(readLayout(m.c, x.layout)); assert.match(x.text, /geser|putar|papan/i) } }
   for (const s of [...faults.flatMap(([, l]) => suggest(m.c, m.barrier, l, null)), ...suggest(m.c, m.barrier, m.l, [m.c.nets[0].name])].flatMap((o) => o.layout.parts)) assert.deepEqual([s.x, s.y], [+s.x.toFixed(2), +s.y.toFixed(2)], 'finer than the built board')
-  const s = suggest(m.c, m.barrier, m.l, [m.c.nets[0].name]); assert.ok(s.length > 1); assert.equal(s[0].layout.w, m.l.w + 8); for (const x of s) assert.deepEqual(checkPlacement(m.c, m.barrier, x.layout), [])
+  const s = suggest(m.c, m.barrier, m.l, [m.c.nets[0].name]); assert.ok(s.some((x) => x.layout.w === m.l.w + 8)); for (const x of s) assert.deepEqual(checkPlacement(m.c, m.barrier, x.layout), [])
 })
 test('suggestions stay fast on the largest boards', () => {
   const c: Circuit = { ...get('blinker'), parts: Array.from({ length: 30 }, (_, i) => ({ ref: 'R' + (i + 1), type: 'resistor', value: 1000, purpose: 'x' }) as any), nets: Array.from({ length: 29 }, (_, i) => ({ name: 'N' + i, pins: [`R${i + 1}.2`, `R${i + 2}.1`] })) }

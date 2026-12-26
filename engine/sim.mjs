@@ -155,6 +155,8 @@ function measure(c, { net, signals, end }, d) {
   const { group } = groups(c), base = (n) => d[node((c.supplies.find((q) => group(q.minus) === group(n)) ?? c.supplies[0]).minus)]
   const volts = (n) => { const a = d[node(n)], b = base(n); return Array.from(a, (x, i) => x - b[i]) }
   const peak = (a) => { let m = 0; for (let i = 0; i < a.length; i++) if (t[i] > 1e-4 && Math.abs(a[i]) > m) m = Math.abs(a[i]); return m }
+  // Charging the capacitors at power on is not an overload
+  const later = (a) => { let m = 0; for (let i = 0; i < a.length; i++) if (t[i] > end * 0.1 && Math.abs(a[i]) > m) m = Math.abs(a[i]); return m }
   const above = (a, b) => { let m = 0; for (let i = 0; i < t.length; i++) if (t[i] > 1e-4 && a[i] - b[i] > m) m = a[i] - b[i]; return m }
   const mean = (f) => { let e = 0; for (let i = 1; i < t.length; i++) e += f(i) * (t[i] - t[i - 1]); return e / t[t.length - 1] }
   const limits = [], broken = [], over = (r, kind, what, v, max, unit) => { if (v > max) { const value = +v.toPrecision(3); limits.push(`${r}: ${what} is ${value} ${unit}, the limit is ${max} ${unit}.`); broken.push({ ref: r, kind, value, max, unit }) } }
@@ -166,7 +168,7 @@ function measure(c, { net, signals, end }, d) {
     if (p.type === 'schottky' || p.type === 'rectifier') over(r, 'current', 'peak current', peak(mA(r)), 1000, 'mA')
     if (p.type === 'zener') { const a = V(r + '.K'), b = V(r + '.A'), i = amps(r); over(r, 'power', 'average power', mean((k) => Math.abs((a[k] - b[k]) * i[k])) * 1e3, 400, 'mW') }
     if (p.type === 'nmos') { const a = V(r + '.D'), b = V(r + '.S'), i = amps(r); over(r, 'current', 'drain current', peak(mA(r)), 200, 'mA'); over(r, 'power', 'average power', mean((k) => Math.abs((a[k] - b[k]) * i[k])) * 1e3, 300, 'mW') }
-    if (p.type === 'regulator') { const a = V(r + '.IN'), b = V(r + '.OUT'), i = amps(r); over(r, 'output', 'output current', mean((k) => Math.abs(i[k])) * 1e3, 100, 'mA'); over(r, 'power', 'average power', mean((k) => Math.abs((a[k] - b[k]) * i[k])) * 1e3, 500, 'mW') }
+    if (p.type === 'regulator') { const a = V(r + '.IN'), b = V(r + '.OUT'), i = amps(r); over(r, 'output', 'output current', later(i) * 1e3, 100, 'mA'); over(r, 'power', 'average power', mean((k) => Math.abs((a[k] - b[k]) * i[k])) * 1e3, 500, 'mW') }
     if (p.type === 'opamp') over(r, 'output', 'output current', Math.max(peak(mA(r)), peak(S(r + 'B')) * 1e3), 20, 'mA')
     if (p.type === 'fastopto') { over(r, 'current', 'LED current', peak(mA(r)), 20, 'mA'); over(r, 'output', 'output current', peak(S(r + 'C')) * 1e3, 13, 'mA') }
     if (p.type === 'trimmer') { const i = amps(r); over(r, 'power', 'average power', mean((k) => i[k] ** 2 * p.value) * 1e3, 250, 'mW') }

@@ -18,7 +18,7 @@ export const circuitSchema = z.object({
     pins: z.array(text(10)).min(2).max(9).nullish(), style: z.enum(['header', 'db9']).nullish(), link: z.array(z.number().int().min(1).max(9)).length(2).nullish(), purpose: text(120),
   })).min(2).max(30),
   nets: z.array(z.object({ name: netName, pins: z.array(z.string().regex(/^[A-Z]+\d+\.[A-Z0-9]+$/)).min(2).max(30) })).min(2).max(30),
-  signals: z.array(z.object({ name: text(30), net: netName, minus: netName, low: z.number().min(-12).max(12), high: z.number().min(0).max(12), hz: z.number().min(0.1).max(20000).nullish() })).max(4),
+  signals: z.array(z.object({ name: text(30), net: netName, minus: netName, low: z.number().min(-12).max(12), high: z.number().min(0).max(12), hz: z.number().min(0.1).max(20000).nullish() })).max(5),
   loads: z.array(z.object({ name: text(60), from: netName, to: netName, ohms: z.number().min(50).max(1e6) })).max(4),
   expect: z.array(z.object({
     text: text(140), target: z.string().max(20), // All listed conditions hold at once
@@ -189,10 +189,10 @@ export function checkRules(c: Circuit): string[] {
     if (p.type === 'ne555' || p.type === 'opamp' || p.type === 'fastopto') {
       const s = from('VCC')
       if (!s) e.push(`${p.ref}: VCC and GND must be on one supply or on the output of one regulator.`)
-      else if (p.type === 'ne555' && s.volts < 4.2) e.push(`${p.ref}: NE555 needs at least 4.5 V.`)
+      else if (p.type === 'ne555' && s.volts < 4.5) e.push(`${p.ref}: NE555 needs at least 4.5 V.`)
       else if (p.type === 'fastopto' && (s.volts < 4.5 || s.volts > 5.5)) e.push(`${p.ref}: 6N137 needs 4.5 to 5.5 V.`)
     }
-    if (p.type === 'regulator') { const s = from('IN'); if (!s) e.push(`${p.ref}: IN and GND must be on one supply, or behind a diode from it.`); else if (s.volts < 7) e.push(`${p.ref}: 78L05 needs at least 7 V at IN.`) }
+    if (p.type === 'regulator') { if (new Set(['IN', 'OUT', 'GND'].map((x) => net[`${p.ref}.${x}`])).size < 3) e.push(`${p.ref} is shorted: IN, OUT and GND need three different nets.`); const s = from('IN'); if (!s) e.push(`${p.ref}: IN and GND must be on one supply, or behind a diode from it.`); else if (s.volts < 7) e.push(`${p.ref}: 78L05 needs at least 7 V at IN.`) }
   }
   const inputs = inputsOf(c)
   if (new Set(inputs.map((x) => x.name)).size !== inputs.length) e.push('A signal may not have the name of a button.')

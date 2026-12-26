@@ -14,7 +14,7 @@ const CircuitBoard = dynamic(() => import('./CircuitBoard'), { ssr: false, loadi
 const PcbEditor = dynamic(() => import('./PcbEditor'), { ssr: false, loading: () => <div className="panel empty">Memuat papan...</div> })
 const examples = ['LED kedip 1 kali per detik, 5 V', 'Saklar transistor untuk menyalakan LED dari sinyal 3,3 V', 'PTT radio lewat optocoupler dari sinyal 5 V', 'Interface CAT radio Kenwood dari port serial DB9']
 const files = [['gerber.zip', 'File cetak PCB', 'Gerber, dikirim ke tempat cetak PCB'], ['kicad.zip', 'Papan KiCad', 'Untuk mengubah PCB di komputer'], ['skema.svg', 'Gambar skema', 'Untuk dilihat atau dicetak'], ['komponen.csv', 'Daftar komponen', 'Untuk belanja, bisa dibuka di Excel']]
-const num = (v: number) => String(+v.toFixed(Math.abs(v) < 1 ? 2 : 1)).replace('-0', '0').replace('.', ',')
+const num = (v: number) => String(+v.toFixed(Math.abs(v) < 1 ? 2 : 1)).replace('.', ',')
 const colors = ['#9a5b2c', '#1b6e3c', '#7a3fa0', '#b42318', '#0f172a']
 const PLAY_SECONDS = 8, ROW = 64
 
@@ -47,9 +47,9 @@ function explain(c: Circuit, ref: string, volts: Record<string, number>, amps: R
   const links = c.nets.flatMap((n) => n.pins.filter((q) => q.startsWith(ref + '.')).map((q) => { const pin = q.split('.')[1]; return { pin: p.type === 'connector' ? `${pin} ${p.pins![+pin - 1]}` : pin, to: `ke ${n.pins.filter((x) => x !== q).map((x) => x.replace('.', ' pin ')).join(', ')}${n.name in volts ? `, sekarang ${num(volts[n.name])} V` : ''}` } }))
   return { ref, ...describe(p), what: kinds[p.type], purpose: p.purpose, links, now: ref in amps ? `Arus di simulasi sekarang ${num(amps[ref])} mA.` : undefined }
 }
-function Outcome({ id, d }: { id: string; d: Design }) {
+function Outcome({ id, d, unsaved }: { id: string; d: Design; unsaved?: boolean }) {
   // The version makes the browser fetch the drawings and files again after the board changed
-  const [made, setMade] = useState(d), { circuit: base, built } = made, [version, setVersion] = useState(0), [picked, setPicked] = useState<string | null>(null), [t, setT] = useState(0.5), url = (f: string) => `api/circuit/${id}/${f}${version ? `?v=${version}` : ''}`
+  const [made, setMade] = useState(d), { circuit: base, built } = made, [version, setVersion] = useState(0), [moving, setMoving] = useState(false), [picked, setPicked] = useState<string | null>(null), [t, setT] = useState(0.5), url = (f: string) => `api/circuit/${id}/${f}${version ? `?v=${version}` : ''}`
   const [changes, setChanges] = useState<Changes>(none), [tried, setTried] = useState<{ key: string; sim: Sim } | null>(null), [failed, setFailed] = useState('')
   const c = useMemo(() => applyChanges(base, changes)?.circuit ?? base, [base, changes]), key = JSON.stringify(changes), plain = key === JSON.stringify(none) && !!made.sim.live, sim = plain ? made.sim : (tried?.sim ?? made.sim), busy = !plain && tried?.key !== key && !failed
   const onBuilt = (b: Built) => { setMade((m) => ({ ...m, built: b })); setVersion((v) => v + 1) }
@@ -80,15 +80,15 @@ function Outcome({ id, d }: { id: string; d: Design }) {
   useEffect(() => { top.current?.focus({ preventScroll: true }); top.current?.parentElement?.scrollIntoView({ block: 'start' }) }, [])
   return (
     <div data-testid="result">
-      <section className="ready"><p className="ok">Rangkaian selesai dan lolos simulasi</p><h2 ref={top} tabIndex={-1}>{c.title}</h2><p>{c.summary}</p>
+      <section className="ready"><p className="ok">Rangkaian selesai dan lolos simulasi</p><h2 ref={top} tabIndex={-1}>{c.title}</h2><p>{c.summary}</p>{unsaved && <p className="bad" role="alert">Penyimpanan server bermasalah. Unduh berkasnya sekarang, karena hasil ini bisa hilang.</p>}
         <nav className="jump" aria-label="Isi hasil"><a href="#skema">Lihat skema</a><a href="#pcb">Lihat PCB</a><a href="#komponen">Komponen</a><a href="#unduh">Unduh</a></nav>
         <div className="work"><div className="stage"><CircuitBoard board={built.board} leds={leds} volts={perNet} range={range} broken={broken} pressed={pressed} picked={picked} onPick={setPicked} />
           <PartInfo refs={c.parts.map((p) => p.ref)} info={picked ? explain(c, picked, now.volts, now.amps) : null} onPick={setPicked}>{part && canChange(part) && <div className="value" role="group" aria-label={`Nilai ${part.ref}`}><button aria-label="Kurangi nilai" onClick={() => adjust(-1)} disabled={step(part, -1) === part.value}>-</button><b data-testid="value">{valueOf(c, part.ref)}</b><button aria-label="Tambah nilai" onClick={() => adjust(1)} disabled={step(part, 1) === part.value}>+</button></div>}</PartInfo></div>
-          <SimLab id={id} base={base} circuit={c} sim={sim} busy={busy} error={failed} changes={changes} onChange={setChanges} onSave={save} /></div>
+          <SimLab id={id} base={base} circuit={c} sim={sim} busy={busy} error={failed} changes={changes} moving={moving} onChange={setChanges} onSave={save} /></div>
       </section>
       <section><h2>Grafik</h2><Scope sim={sim} t={t} setT={setT} /><p className="mut">Dihitung dengan ngspice memakai model komponen tipikal. Warna jalur di papan mengikuti tegangan pada saat ini. Sinyal masukan dan beban di sini adalah model.{base.signals.some((q) => (q.hz ?? 0) > 500) && ' Sinyalnya terlalu cepat untuk terlihat utuh di papan dan grafik.'}</p></section>
       <section id="skema"><h2>Skema</h2><p className="mut">Ketuk gambar untuk membukanya lebih besar.</p><a className="sheet" href={url('skema.svg')} target="_blank"><img src={url('skema.svg')} alt={`Skema ${c.title}`} /></a></section>
-      <section id="pcb"><h2>PCB</h2><p className="mut">Geser komponen untuk mengubah susunannya. Rangkaiannya tetap sama, dan setiap perubahan langsung diperiksa.</p><p>{built.board.w} x {built.board.h} mm, dua lapis. Jarak antar jalur minimal {num(built.gap)} mm.{built.isolation !== null && ` Jarak isolasi ${num(built.isolation)} mm.`}</p><PcbEditor id={id} circuit={base} built={built} picked={picked} onPick={setPicked} onBuilt={onBuilt} /><h3 className="after">Hasil cetak</h3><p className="mut">Hijau terang adalah jalur tembaga. Area besar di belakang adalah ground.</p><a className="sheet pcb" href={url('pcb.svg')} target="_blank"><img src={url('pcb.svg')} alt={`Jalur PCB ${c.title}`} /></a></section>
+      <section id="pcb"><h2>PCB</h2><p className="mut">Geser komponen untuk mengubah susunannya. Rangkaiannya tetap sama, dan setiap perubahan langsung diperiksa.</p><p>{built.board.w} x {built.board.h} mm, dua lapis. Jarak antar jalur minimal {num(built.gap)} mm.{built.isolation !== null && ` Jarak isolasi ${num(built.isolation)} mm.`}</p><PcbEditor id={id} circuit={base} built={built} picked={picked} onPick={setPicked} onBuilt={onBuilt} onMoving={setMoving} /><h3 className="after">Hasil cetak</h3><p className="mut">Hijau terang adalah jalur tembaga. Area besar di belakang adalah ground.</p><a className="sheet pcb" href={url('pcb.svg')} target="_blank"><img src={url('pcb.svg')} alt={`Jalur PCB ${c.title}`} /></a></section>
       <section className="split">
         <div id="komponen"><h2>Komponen</h2><table><thead><tr><th>Komponen</th><th>Jumlah</th><th>Kode dan fungsi</th></tr></thead><tbody>{built.bom.map((b) => <tr key={b.name + b.note}><td>{b.name}<small>{b.note}</small></td><td>{b.refs.length}</td><td>{b.purpose.map((p) => <div key={p}>{p}</div>)}</td></tr>)}</tbody></table></div>
         <div id="unduh"><h2>Unduh</h2><ul className="files big">{files.map(([f, n, x]) => <li key={f}><a href={url(f)} download={f}>{n}</a><small>{x}</small></li>)}</ul>
@@ -138,7 +138,7 @@ export default function Builder() {
   useEffect(() => { document.title = finished ? 'Selesai: ' + job.result.circuit.title : busy ? 'Sedang membuat rangkaian' : 'Buat rangkaian baru' }, [finished, busy, job])
   if (opening) return <p className="opening" role="status">Membuka hasil...</p>
   if (busy) return <Progress data={job?.state === 'busy' ? job.progress : null} text={text} />
-  if (job?.state === 'done') return <><Outcome key={id} id={id} d={job.result} /><section><button className="primary" onClick={() => { setJob(null); setText(''); remember(''); window.scrollTo({ top: 0 }) }}>Buat rangkaian lain</button></section></>
+  if (job?.state === 'done') return <><Outcome key={id} id={id} d={job.result} unsaved={job.unsaved} /><section><button className="primary" onClick={() => { setJob(null); setText(''); remember(''); window.scrollTo({ top: 0 }) }}>Buat rangkaian lain</button></section></>
   return (
     <form className="ask" onSubmit={(e) => { e.preventDefault(); if (text.trim().length < 8) { setHint(true); box.current?.focus() } else send() }}>
       {error && <div className="problem" role="alert"><b>{refused ? 'Rangkaian ini belum bisa dibuat' : 'Belum berhasil'}</b><p>{error}</p><p>{refused ? 'Ubah permintaannya di bawah, lalu coba lagi.' : text ? 'Tulisan di bawah masih tersimpan.' : 'Tulis permintaannya di bawah.'}</p></div>}

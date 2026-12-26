@@ -113,6 +113,12 @@ export function run<T>(script: string, args: string[], input: unknown, ms: numbe
     p.stdin.end(JSON.stringify(input))
   })
 }
+// The layout engine needs about 450 MB, so designs and moved boards take turns, also across route bundles
+const turns = globalThis as unknown as { boardTurn?: Promise<unknown> }
+export function buildBoard(args: string[], circuit: Circuit, ms: number, onNote?: (s: string) => void, signal?: AbortSignal) {
+  const mine = (turns.boardTurn ?? Promise.resolve()).then(() => { signal?.throwIfAborted(); return run<Built>('build.mjs', args, circuit, ms, onNote, signal) })
+  turns.boardTurn = mine.catch(() => {}); return mine
+}
 export const isError = (x: object): x is { error: string; nets?: string[] } => 'error' in x
 
 export async function design(request: string, dir: string, track = new Tracker(), tries = 4): Promise<Design> {
@@ -139,7 +145,7 @@ export async function design(request: string, dir: string, track = new Tracker()
         else why = [...sim.limits, ...sim.checks.filter((x) => !x.pass).map((x) => `"${x.text}" failed: ${x.target} measured ${x.low} to ${x.high} ${x.unit}, expected ${x.min} to ${x.max}.`)]
         if (!why.length && !isError(sim)) {
           track.enter('layout')
-          const built = await run<Built>('build.mjs', [dir], circuit, 150_000, (s) => { if (s.includes('STAGE draw')) track.enter('draw'); else if (s.includes('layout try')) track.again() })
+          const built = await buildBoard([dir], circuit, 150_000, (s) => { if (s.includes('STAGE draw')) track.enter('draw'); else if (s.includes('layout try')) track.again() })
           if (!isError(built)) { track.finish(); return { circuit, sim, built, attempts: i } }
           why = [built.error]
         }

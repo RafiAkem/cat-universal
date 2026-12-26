@@ -1,5 +1,5 @@
 // Finds board changes that already pass the placement rules. The AI helper only explains them and picks one.
-import { caseOf, pinsOf, type Circuit } from './circuit.ts'
+import { pinsOf, type Circuit } from './circuit.ts'
 import { checker, fixedToEdge, padsAt, resize, SIZE, type Layout, type Spot } from './placement.ts'
 
 export type Option = { text: string; layout: Layout; moved: number; wire: number }
@@ -17,7 +17,7 @@ const put = (l: Layout, s: Spot): Layout => ({ ...l, parts: l.parts.map((x) => (
 const mm = (v: number) => String(Math.round(Math.abs(v) * 10) / 10).replace('.', ',')
 export function describeChange(from: Layout, to: Layout): string {
   const out: string[] = [], dw = to.w - from.w, base = dw || to.h !== from.h
-  if (base) out.push(`${dw > 0 ? 'Perbesar' : 'Perkecil'} papan menjadi ${to.w} x ${to.h} mm`)
+  if (base) out.push(`${(dw || to.h - from.h) > 0 ? 'Perbesar' : 'Perkecil'} papan menjadi ${to.w} x ${to.h} mm`)
   for (const s of to.parts) {
     const a = from.parts.find((x) => x.ref === s.ref)!, dx = s.x - a.x, dy = s.y - a.y, way = [Math.abs(dx) > 0.05 && `${mm(dx)} mm ke ${dx > 0 ? 'kanan' : 'kiri'}`, Math.abs(dy) > 0.05 && `${mm(dy)} mm ke ${dy > 0 ? 'atas' : 'bawah'}`].filter(Boolean).join(' dan '), turned = (s.r - a.r + 360) % 360
     if (way || turned) out.push(`${way ? `geser ${s.ref} ${way}` : ''}${way && turned ? ', lalu ' : ''}${turned ? `putar ${way ? '' : s.ref + ' '}${turned} derajat` : ''}`)
@@ -30,7 +30,7 @@ export function suggest(c: Circuit, barrier: number | null, l: Layout, stuck: st
   /** The closest free place for one part, preferring short copper. */
   const settle = (x: Layout, ref: string, least = 0): Layout | null => {
     const p = part(ref), s = spot(x, ref); if (fixedToEdge(p)) return null
-    const turns = ['connector', 'dip6', 'dip8'].includes(caseOf(p)) ? [0] : [0, 90, 180, 270], places: [number, Spot][] = []
+    const turns = p.type === 'connector' ? [0] : [0, 90, 180, 270], places: [number, Spot][] = []
     for (const gap of [ROOM, undefined]) {
       for (const [dx, dy, d] of steps) {
         if (places.length >= 40) break

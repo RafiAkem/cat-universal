@@ -22,7 +22,7 @@ function airwires(p: [number, number][]) {
   return out
 }
 
-export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt }: { id: string; circuit: Circuit; built: Built; picked: string | null; onPick: (ref: string | null) => void; onBuilt: (b: Built) => void }) {
+export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt, onMoving }: { id: string; circuit: Circuit; built: Built; picked: string | null; onPick: (ref: string | null) => void; onBuilt: (b: Built) => void; onMoving: (yes: boolean) => void }) {
   const routed = useMemo(() => layoutOf(built.board), [built]), [now, setNow] = useState(routed), [past, setPast] = useState<Layout[]>([]), [route, setRoute] = useState<Route>({ state: 'fresh' }), [again, setAgain] = useState(0), [dragging, setDragging] = useState(false), [aid, setAid] = useState<Aid | null>(null), asking = useRef<AbortController | null>(null)
   const first = useRef(routed), svg = useRef<SVGSVGElement>(null), drag = useRef<{ ref: string; dx: number; dy: number; from: Layout } | null>(null), notify = useRef(onBuilt); notify.current = onBuilt
   const part = (ref: string) => circuit.parts.find((p) => p.ref === ref)!, barrier = built.board.barrier
@@ -45,6 +45,8 @@ export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt 
     timer = setTimeout(go, WAIT); return () => { c.abort(); clearTimeout(timer) }
   }, [now, stale, blocked, dragging, id, again])
 
+  // Saving part values would route the last finished board and drop a move that is still open
+  useEffect(() => { onMoving(stale) }, [stale, onMoving])
   // Advice belongs to one layout, so any change clears it
   useEffect(() => { setAid(null); return () => asking.current?.abort() }, [now])
   const askHelp = async () => {
@@ -90,7 +92,7 @@ export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt 
               <p><b>{aid.at ? 'Saran lain' : 'Saran'}: {idea!.text}</b></p>{!aid.at && aid.help.because && <p>{aid.help.because}</p>}
               <div className="row"><button type="button" className="primary" onClick={() => change(idea!.layout)}>Terapkan</button>{aid.help.options.length > 1 && <button type="button" onClick={() => setAid({ ...aid, at: (aid.at + 1) % aid.help.options.length })}>Lihat saran lain</button>}</div></>}
       </div>}
-      <svg ref={svg} viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`} role="group" aria-label="Papan PCB yang bisa diubah" onPointerDown={(e) => { if (e.target === e.currentTarget) onPick(null) }}>
+      <svg ref={svg} viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`} role="group" aria-label="Papan PCB yang bisa diubah" onPointerDown={(e) => { if (!(e.target as Element).closest('.item')) onPick(null) }}>
         <rect className="plate" x={-now.w / 2} y={-now.h / 2} width={now.w} height={now.h} rx={1.2} />
         {barrier !== null && <line className="barrier" x1={barrier} x2={barrier} y1={-now.h / 2} y2={now.h / 2} />}
         {holesOf(now.w, now.h).map(([x, y], i) => <circle key={i} className="screw" cx={x} cy={y} r={1.6} />)}
