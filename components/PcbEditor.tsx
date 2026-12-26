@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Help } from '../app/api/circuit/[id]/help/route'
 import type { Built } from '../lib/designer'
 import { pinsOf, type Circuit } from '../lib/circuit'
-import { checkPlacement, fixedToEdge, holesOf, outline, padsAt, resize, SIZE, type Layout, type Spot } from '../lib/placement'
+import { checkPlacement, fixedToEdge, holesOf, outline, padsAt, padSize, resize, SIZE, type Layout, type Spot } from '../lib/placement'
 
 const STEP = 0.635, WAIT = 900
 const layoutOf = (b: Built['board']): Layout => ({ w: b.w, h: b.h, parts: b.parts.map((q) => ({ ref: q.p.ref, x: q.x, y: q.y, r: q.r })) })
@@ -99,10 +99,10 @@ export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt,
         <g className="copper">{!resized && [0, 1].map((top) => built.board.traces.map((t, i) => (t[4] === top && !loose.has(t[6]) ? <line key={top + '-' + i} className={top ? 'top' : 'under'} x1={t[0]} y1={-t[1]} x2={t[2]} y2={-t[3]} strokeWidth={t[5]} /> : null)))}
           {!resized && built.board.vias.map((v, i) => (loose.has(v[2]) ? null : <circle key={i} className="via" cx={v[0]} cy={-v[1]} r={0.45} />))}</g>
         {now.parts.map((s) => {
-          const p = part(s.ref), o = outline(p, s.r), pads = padsAt(p, s), size = Math.min(2.4, Math.max(1.7, Math.min(o.w, o.h) * 0.5)), above = p.type === 'connector' && p.style !== 'db9'
+          const p = part(s.ref), o = outline(p, s.r), pads = padsAt(p, s), flat = padSize(p, s.r), size = Math.min(2.4, Math.max(1.7, Math.min(o.w, o.h) * 0.5)), above = p.type === 'connector' && p.style !== 'db9'
           return <g key={s.ref} className={['item', s.ref === picked && 'picked', bad.has(s.ref) && 'clash'].filter(Boolean).join(' ')} data-ref={s.ref} tabIndex={0} role="button" aria-pressed={s.ref === picked} aria-label={`${s.ref}. Tombol panah untuk menggeser, R untuk memutar.`} onPointerDown={(e) => start(e, s)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={(e) => keys(e, s)}>
             <rect className="grab" x={s.x - o.w / 2 - 1} y={-s.y - o.h / 2 - 1} width={o.w + 2} height={o.h + 2} /><rect className="shape" x={s.x - o.w / 2} y={-s.y - o.h / 2} width={o.w} height={o.h} rx={0.6} />
-            {pads.map(([x, y], i) => (i ? <circle key={i} className="pad" cx={x} cy={-y} r={0.8} /> : <rect key={i} className="pad" x={x - 0.8} y={-y - 0.8} width={1.6} height={1.6} />))}
+            {pads.map(([x, y], i) => (flat ? <rect key={i} className="pad" x={x - flat.w / 2} y={-y - flat.h / 2} width={flat.w} height={flat.h} /> : i ? <circle key={i} className="pad" cx={x} cy={-y} r={0.8} /> : <rect key={i} className="pad" x={x - 0.8} y={-y - 0.8} width={1.6} height={1.6} />))}
             <text x={s.x} y={above ? -s.y - o.h / 2 - 0.7 : -s.y + size * 0.36} fontSize={size}>{s.ref}</text>
           </g>
         })}

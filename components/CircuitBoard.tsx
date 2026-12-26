@@ -44,6 +44,11 @@ function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => voi
       const k = box === 'dip8' ? 4 : 3; g.add(mesh(new T.BoxGeometry(6.3, k * 2.54, 3.2), black, 0, 0, 2.2))
       for (const s of [-1, 1]) for (let i = 0; i < k; i++) { const y = (i - (k - 1) / 2) * 2.54; g.add(mesh(new T.BoxGeometry(0.7, 1.1, 0.25), steel, s * 3.5, y, 2), mesh(new T.BoxGeometry(0.25, 0.7, 3.6), steel, s * 3.81, y, 0.2)) }
       g.add(up(0.45, 0.1, mat('#8b9096'), -2.3, k * 1.27 - 1, 3.82)); const l = label({ ne555: 'NE555', opamp: 'LM358', fastopto: '6N137' }[p.type as string] ?? 'CNY17-4', 5.6, 1.8, '#d9dde1', 54); l.position.set(0, -0.4, 3.84); g.add(l)
+    } else if (box === 'ssop28') {
+      g.add(mesh(new T.BoxGeometry(5.3, 10.2, 1.7), black, 0, 0, 1.05), up(0.4, 0.05, mat('#8b9096'), -1.7, 4.2, 1.92)); const l = label('FT232RL', 4.8, 1.6, '#d9dde1', 54); l.position.set(0, 0, 1.94); g.add(l)
+      for (const s of [-1, 1]) for (let i = 0; i < 14; i++) g.add(mesh(new T.BoxGeometry(1.3, 0.3, 0.18), steel, s * 3.2, 4.225 - 0.65 * i, 0.2))
+    } else if (p.style === 'usb') {
+      const shell = mat('#c3c8cd', { metalness: 0.75, roughness: 0.35 }); g.add(mesh(new T.BoxGeometry(12.1, 16.2, 10.8), shell, 0, 0, 5.5), mesh(new T.BoxGeometry(8.6, 0.3, 8), mat('#22252a'), 0, -8.1, 5.6), mesh(new T.BoxGeometry(5.6, 0.4, 3.2), mat('#e9ecef'), 0, -8.2, 5.8))
     } else if (box === 'to92') {
       const s = new T.Shape(); s.absarc(0, 0, 2.4, -0.62, Math.PI + 0.62, false); s.closePath()
       g.add(mesh(new T.ExtrudeGeometry(s, { depth: 4.6, bevelEnabled: false }), black, 0, 0, 3)); for (const i of [-1, 0, 1]) g.add(up(0.25, 4.5, steel, i * 2.54, 0, 1))
@@ -67,9 +72,10 @@ function build(el: HTMLDivElement, d: Board, onPick: (ref: string | null) => voi
   // One material per net, so its copper can show the voltage
   const nets = new Map<number, T.MeshStandardMaterial>(), metal = (n: number | undefined) => { if (n === undefined || n < 0) return copper; if (!nets.has(n)) nets.set(n, copper.clone()); return nets.get(n)! }
   for (const [x1, y1, x2, y2, top, w, net] of d.traces) { const l = Math.hypot(x2 - x1, y2 - y1); if (l < 0.01) continue; const o = mesh(new T.BoxGeometry(l + w * 0.6, w, 0.08), metal(net), (x1 + x2) / 2, (y1 + y2) / 2, top ? 0.05 : -1.65); o.rotation.z = Math.atan2(y2 - y1, x2 - x1); board.add(o) }
+  for (const [x, y, w, h] of d.smd ?? []) board.add(mesh(new T.BoxGeometry(w, h, 0.09), gold, x, y, 0.05))
   for (const p of d.pads) board.add(up(0.8, 1.9, gold, p[0], p[1], -0.8)); for (const v of d.vias) board.add(up(0.45, 1.9, gold, v[0], v[1], -0.8))
   for (const [x, y] of d.holes) board.add(up(3, 1.64, gold, x, y, -0.8), up(1.6, 1.7, mat('#e8edf0'), x, y, -0.8))
-  const height: Partial<Record<Case, number>> = { resistor: 2.5, glass: 2.2, power: 2.6, disc: 3.3, led: 3.6, to92: 3.3, dip8: 6.2, dip6: 5, trimmer: 3.6, button: 4.4 }
+  const height: Partial<Record<Case, number>> = { resistor: 2.5, glass: 2.2, power: 2.6, disc: 3.3, led: 3.6, to92: 3.3, dip8: 6.2, dip6: 5, trimmer: 3.6, button: 4.4, ssop28: 6.3 }
   for (const q of d.parts) {
     const g = make(q.p); g.userData.ref = q.p.ref; g.position.set(q.x, q.y, 0); g.rotation.z = (q.r * Math.PI) / 180; board.add(g)
     const side = q.r % 180 !== 0, n = q.p.type === 'connector' ? (q.p.pins!.length * 2.54) / 2 + 1.4 : (height[caseOf(q.p)] ?? 3)

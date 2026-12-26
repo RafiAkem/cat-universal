@@ -12,7 +12,7 @@ import SimLab, { valueOf } from './SimLab'
 
 const CircuitBoard = dynamic(() => import('./CircuitBoard'), { ssr: false, loading: () => <div className="view" /> })
 const PcbEditor = dynamic(() => import('./PcbEditor'), { ssr: false, loading: () => <div className="panel empty">Memuat papan...</div> })
-const examples = ['LED kedip 1 kali per detik, 5 V', 'Saklar transistor untuk menyalakan LED dari sinyal 3,3 V', 'PTT radio lewat optocoupler dari sinyal 5 V', 'Interface CAT radio Kenwood dari port serial DB9']
+const examples = ['LED kedip 1 kali per detik, 5 V', 'Saklar transistor untuk menyalakan LED dari sinyal 3,3 V', 'PTT radio lewat optocoupler dari sinyal 5 V', 'Interface CAT radio Kenwood dari port serial DB9', 'USB ke TTL 5 V dengan IC FT232RL, ada lampu kirim dan terima']
 const files = [['gerber.zip', 'File cetak PCB', 'Gerber, dikirim ke tempat cetak PCB'], ['kicad.zip', 'Papan KiCad', 'Untuk mengubah PCB di komputer'], ['skema.svg', 'Gambar skema', 'Untuk dilihat atau dicetak'], ['komponen.csv', 'Daftar komponen', 'Untuk belanja, bisa dibuka di Excel']]
 const num = (v: number) => String(+v.toFixed(Math.abs(v) < 1 ? 2 : 1)).replace('.', ',')
 const colors = ['#9a5b2c', '#1b6e3c', '#7a3fa0', '#b42318', '#0f172a']
@@ -148,10 +148,10 @@ export default function Builder() {
       <textarea id="need" ref={box} rows={4} maxLength={1500} value={text} aria-describedby={hint ? 'hint' : undefined} onChange={(e) => { setText(e.target.value); store.set(DRAFT, e.target.value); setHint(false) }} />
       {hint && <p id="hint" className="bad" role="alert">Tulis dulu rangkaian yang dibutuhkan, atau ketuk salah satu contoh.</p>}
       <button className="primary">{error && !refused ? 'Coba lagi' : 'Buat rangkaian'}</button>
-      <p className="mut">Biasanya selesai dalam 30 detik sampai 1,5 menit.</p>
+      <p className="mut">Biasanya selesai dalam 1 sampai 3 menit.</p>
       {saved.length > 0 && <div className="examples" data-testid="saved"><h2>Rangkaian sebelumnya</h2>{saved.map((x) => <button type="button" key={x.id} onClick={() => { setError(''); setText(''); setOpening(true); remember(x.id); window.scrollTo({ top: 0 }) }}><b>{x.title}</b><small>{new Date(x.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</small></button>)}</div>}
       <div className="examples"><h2>Atau ketuk salah satu contoh</h2>{examples.map((x) => <button type="button" key={x} onClick={() => { setText(x); store.set(DRAFT, x); setHint(false); box.current?.scrollIntoView({ block: 'center' }) }}>{x}</button>)}</div>
-      <details><summary>Apa saja yang bisa dibuat?</summary><p>Rangkaian DC 3 sampai 12 V, maksimal 30 komponen: resistor, kapasitor, trimpot, LED, dioda biasa, schottky, dan zener, transistor NPN dan PNP, MOSFET kecil, NE555, LM358, regulator 5 V, optocoupler biasa dan cepat, tombol, pin header, dan DB9. Permintaan dikirim ke layanan AI.</p></details>
+      <details><summary>Apa saja yang bisa dibuat?</summary><p>Rangkaian DC 3 sampai 12 V, maksimal 30 komponen: resistor, kapasitor, trimpot, LED, dioda biasa, schottky, dan zener, transistor NPN dan PNP, MOSFET kecil, NE555, LM358, regulator 5 V, optocoupler biasa dan cepat, tombol, IC USB FT232RL, pin header, soket USB-B, dan DB9. Permintaan dikirim ke layanan AI.</p></details>
     </form>
   )
 }

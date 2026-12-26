@@ -2,7 +2,7 @@
 // The schematic, PCB, parts list and simulation are all built from this one object.
 import { z } from 'zod'
 
-export const partTypes = ['resistor', 'capacitor', 'led', 'diode', 'npn', 'ne555', 'optocoupler', 'connector', 'pnp', 'nmos', 'zener', 'schottky', 'rectifier', 'regulator', 'opamp', 'fastopto', 'trimmer', 'button'] as const
+export const partTypes = ['resistor', 'capacitor', 'led', 'diode', 'npn', 'ne555', 'optocoupler', 'connector', 'pnp', 'nmos', 'zener', 'schottky', 'rectifier', 'regulator', 'opamp', 'fastopto', 'trimmer', 'button', 'ft232'] as const
 export type PartType = (typeof partTypes)[number]
 const text = (n: number) => z.string().trim().min(1).max(n)
 const ref = z.string().regex(/^(R|C|LED|D|Q|U|J|RV|SW)[1-9]\d?$/)
@@ -15,7 +15,7 @@ export const circuitSchema = z.object({
   parts: z.array(z.object({
     ref, type: z.enum(partTypes), value: z.number().positive().nullish(), position: z.number().min(0).max(1).nullish(),
     color: z.enum(['red', 'yellow', 'green', 'blue', 'white']).nullish(),
-    pins: z.array(text(10)).min(2).max(9).nullish(), style: z.enum(['header', 'db9']).nullish(), link: z.array(z.number().int().min(1).max(9)).length(2).nullish(), purpose: text(120),
+    pins: z.array(text(10)).min(2).max(9).nullish(), style: z.enum(['header', 'db9', 'usb']).nullish(), link: z.array(z.number().int().min(1).max(9)).length(2).nullish(), purpose: text(120),
   })).min(2).max(30),
   nets: z.array(z.object({ name: netName, pins: z.array(z.string().regex(/^[A-Z]+\d+\.[A-Z0-9]+$/)).min(2).max(30) })).min(2).max(30),
   signals: z.array(z.object({ name: text(30), net: netName, minus: netName, low: z.number().min(-12).max(12), high: z.number().min(0).max(12), hz: z.number().min(0.1).max(20000).nullish() })).max(5),
@@ -32,7 +32,7 @@ export const circuitSchema = z.object({
 export type Circuit = z.infer<typeof circuitSchema>
 export type Part = Circuit['parts'][number]
 
-const prefix: Record<PartType, string> = { resistor: 'R', capacitor: 'C', led: 'LED', diode: 'D', npn: 'Q', ne555: 'U', optocoupler: 'U', connector: 'J', pnp: 'Q', nmos: 'Q', zener: 'D', schottky: 'D', rectifier: 'D', regulator: 'U', opamp: 'U', fastopto: 'U', trimmer: 'RV', button: 'SW' }
+const prefix: Record<PartType, string> = { resistor: 'R', capacitor: 'C', led: 'LED', diode: 'D', npn: 'Q', ne555: 'U', optocoupler: 'U', connector: 'J', pnp: 'Q', nmos: 'Q', zener: 'D', schottky: 'D', rectifier: 'D', regulator: 'U', opamp: 'U', fastopto: 'U', trimmer: 'RV', button: 'SW', ft232: 'U' }
 /** Pins in footprint order. A trailing "?" marks a pin that may stay open. */
 const pinMap: Record<Exclude<PartType, 'connector'>, string[]> = {
   resistor: ['1', '2'], capacitor: ['1', '2'], led: ['A', 'K'], diode: ['A', 'K'], npn: ['C', 'B', 'E'],
@@ -41,9 +41,11 @@ const pinMap: Record<Exclude<PartType, 'connector'>, string[]> = {
   opamp: ['OUT1', 'INN1', 'INP1', 'GND', 'INP2', 'INN2', 'OUT2', 'VCC'], fastopto: ['NC1?', 'A', 'K', 'NC4?', 'GND', 'VO', 'VE?', 'VCC'], trimmer: ['1', 'W', '3'],
   // A push button has four legs. A2 and B2 are joined to A and B inside it.
   button: ['A', 'A2?', 'B', 'B2?'],
+  // FT232RL. Pins with one name in the data sheet are numbered here, and a sign becomes a letter: DP is D+.
+  ft232: ['TXD', 'DTR?', 'RTS?', 'VCCIO', 'RXD', 'RI?', 'GND', 'NC1?', 'DSR?', 'DCD?', 'CTS?', 'CBUS4?', 'CBUS2?', 'CBUS3?', 'DP', 'DM', 'V3OUT', 'GND2', 'RESET?', 'VCC', 'GND3', 'CBUS1?', 'CBUS0?', 'NC2?', 'AGND', 'TEST', 'OSCI?', 'OSCO?'],
 }
 /** How a part looks and fits, shared by the PCB, the 3D board and the placement rules. */
-export type Case = 'resistor' | 'disc' | 'can' | 'led' | 'glass' | 'power' | 'to92' | 'dip6' | 'dip8' | 'trimmer' | 'button' | 'connector'
+export type Case = 'resistor' | 'disc' | 'can' | 'led' | 'glass' | 'power' | 'to92' | 'dip6' | 'dip8' | 'trimmer' | 'button' | 'ssop28' | 'connector'
 export const caseOf = (p: Part): Case => {
   switch (p.type) {
     case 'capacitor': return (p.value ?? 0) >= 0.99e-6 ? 'can' : 'disc'
@@ -52,6 +54,7 @@ export const caseOf = (p: Part): Case => {
     case 'npn': case 'pnp': case 'nmos': case 'regulator': return 'to92'
     case 'optocoupler': return 'dip6'
     case 'ne555': case 'opamp': case 'fastopto': return 'dip8'
+    case 'ft232': return 'ssop28'
     default: return p.type
   }
 }
@@ -59,14 +62,21 @@ export const isOpto = (p: Part) => p.type === 'optocoupler' || p.type === 'fasto
 /** A pin on the far side of an optocoupler. The near side always has pin A. */
 export const farPin = (p: Part) => (p.type === 'fastopto' ? 'GND' : 'E')
 /** Pins that must not be connected: unused, or a second leg of the same contact. */
-const idle: Partial<Record<PartType, string[]>> = { optocoupler: ['NC', 'B'], fastopto: ['NC1', 'NC4'], button: ['A2', 'B2'] }
-/** Everything that can be switched from outside: signals, and buttons by their part name. High means pressed. */
-export const inputsOf = (c: Circuit): { name: string; hz: number | null; button: boolean }[] => [...c.signals.map((s) => ({ name: s.name, hz: s.hz ?? null, button: false })), ...c.parts.filter((p) => p.type === 'button').map((p) => ({ name: p.ref, hz: null, button: true }))]
+const idle: Partial<Record<PartType, string[]>> = { optocoupler: ['NC', 'B'], fastopto: ['NC1', 'NC4'], button: ['A2', 'B2'], ft232: ['NC1', 'NC2', 'CBUS2', 'CBUS3', 'CBUS4', 'OSCI', 'OSCO'] }
+/** Outputs of a USB chip that the computer controls. */
+const driven = ['TXD', 'RTS', 'DTR']
+export type Input = { name: string; hz: number | null; kind: 'signal' | 'button' | 'chip' }
+/** Everything that can be switched from outside: signals, buttons by their part name (high means pressed), and used outputs of a USB chip, such as U1_TXD. */
+export const inputsOf = (c: Circuit): Input[] => [
+  ...c.signals.map((s): Input => ({ name: s.name, hz: s.hz ?? null, kind: 'signal' })), ...c.parts.filter((p) => p.type === 'button').map((p): Input => ({ name: p.ref, hz: null, kind: 'button' })),
+  ...c.parts.filter((p) => p.type === 'ft232').flatMap((p) => driven.filter((x) => c.nets.some((n) => n.pins.includes(`${p.ref}.${x}`))).map((x): Input => ({ name: `${p.ref}_${x}`, hz: null, kind: 'chip' }))),
+]
 /** Places that can power a chip: supplies, regulator outputs, and either of them behind a diode. */
 export function rails(c: Circuit, net: Record<string, string>) {
   const out = c.supplies.map((s) => ({ plus: s.plus, minus: s.minus, volts: s.volts }))
   const behind = () => { for (const p of c.parts) if (['diode', 'schottky', 'rectifier'].includes(p.type)) { const r = out.find((x) => x.plus === net[p.ref + '.A']), k = net[p.ref + '.K']; if (r && k && !out.some((x) => x.plus === k)) out.push({ plus: k, minus: r.minus, volts: r.volts - (p.type === 'schottky' ? 0.3 : 0.7) }) } }
   behind(); for (const p of c.parts) if (p.type === 'regulator') out.push({ plus: net[p.ref + '.OUT'], minus: net[p.ref + '.GND'], volts: 5 })
+  for (const p of c.parts) if (p.type === 'ft232') out.push({ plus: net[p.ref + '.V3OUT'], minus: net[p.ref + '.GND'], volts: 3.3 })
   behind(); return out
 }
 export const pinsOf = (p: Part): string[] => (p.type === 'connector' ? (p.pins ?? []).map((_, i) => String(i + 1)) : pinMap[p.type].map((x) => x.replace('?', '')))
@@ -147,6 +157,7 @@ export function checkRules(c: Circuit): string[] {
     if (p.type === 'trimmer' && !(p.value && p.value >= 100 && p.value <= 1e6)) e.push(`${p.ref}: trimmer value must be 100 to 1000000 ohm.`)
     if (p.type === 'connector' && !p.pins) e.push(`${p.ref}: a connector needs pin labels.`)
     if (p.style === 'db9' && p.pins?.length !== 9) e.push(`${p.ref}: a db9 connector lists all 9 pin labels in order 1 to 9.`)
+    if (p.style === 'usb' && p.pins?.length !== 4) e.push(`${p.ref}: a usb connector lists its 4 pins in order: VBUS, D-, D+, GND.`)
     if (p.link && (p.link[0] === p.link[1] || p.link.some((k) => k > (p.pins?.length ?? 0)))) e.push(`${p.ref}: link must name two different pins.`)
   }
   for (const n of c.nets) for (const q of n.pins) {
@@ -192,10 +203,19 @@ export function checkRules(c: Circuit): string[] {
       else if (p.type === 'ne555' && s.volts < 4.5) e.push(`${p.ref}: NE555 needs at least 4.5 V.`)
       else if (p.type === 'fastopto' && (s.volts < 4.5 || s.volts > 5.5)) e.push(`${p.ref}: 6N137 needs 4.5 to 5.5 V.`)
     }
+    if (p.type === 'ft232') {
+      const at = (x: string) => net[`${p.ref}.${x}`], usb = c.nets.some((n) => n.name === at('DP') && n.pins.length === 2 && n.pins.some((q) => c.parts.some((j) => j.style === 'usb' && q === j.ref + '.3'))) && c.nets.some((n) => n.name === at('DM') && n.pins.length === 2 && n.pins.some((q) => c.parts.some((j) => j.style === 'usb' && q === j.ref + '.2')))
+      const s = from('VCC'), io = from('VCCIO')
+      if (['GND2', 'GND3', 'AGND', 'TEST'].some((x) => at(x) !== at('GND'))) e.push(`${p.ref}: GND, GND2, GND3, AGND and TEST must all be on the same ground net.`)
+      if (!usb) e.push(`${p.ref}: DP goes only to pin 3 and DM only to pin 2 of a connector with style usb.`)
+      if (!s || s.volts < 4 || s.volts > 5.25) e.push(`${p.ref}: VCC must be on a supply of 4 to 5.25 V, such as USB VBUS.`)
+      if (!io || io.volts > 5.25) e.push(`${p.ref}: VCCIO must be on VCC for 5 V signals or on V3OUT for 3.3 V signals.`)
+      if (at('RESET') && !power.some((x) => x.plus === at('RESET'))) e.push(`${p.ref}: leave RESET open or connect it to VCC.`)
+    }
     if (p.type === 'regulator') { if (new Set(['IN', 'OUT', 'GND'].map((x) => net[`${p.ref}.${x}`])).size < 3) e.push(`${p.ref} is shorted: IN, OUT and GND need three different nets.`); const s = from('IN'); if (!s) e.push(`${p.ref}: IN and GND must be on one supply, or behind a diode from it.`); else if (s.volts < 7) e.push(`${p.ref}: 78L05 needs at least 7 V at IN.`) }
   }
   const inputs = inputsOf(c)
-  if (new Set(inputs.map((x) => x.name)).size !== inputs.length) e.push('A signal may not have the name of a button.')
+  if (new Set(inputs.map((x) => x.name)).size !== inputs.length) e.push('A signal may not have the name of a button or of a USB chip output.')
   if (inputs.length > 5) e.push('At most 5 signals and buttons together.')
   for (const x of c.expect) {
     const p = parts.get(x.target)
@@ -236,6 +256,7 @@ export function describe(p: Part): { name: string; note: string } {
     case 'fastopto': return { name: 'Optocoupler 6N137', note: 'DIP-8, untuk data cepat' }
     case 'trimmer': return { name: `Trimpot ${si(p.value!)} ohm`, note: 'Tipe 3296W, diputar dengan obeng' }
     case 'button': return { name: 'Tombol tekan 6x6 mm', note: '4 kaki' }
-    case 'connector': return { name: p.style === 'db9' ? 'Konektor DB9 betina, siku' : `Pin header 1x${p.pins!.length}`, note: p.pins!.map((x, i) => `${i + 1} ${x}`).join(', ') }
+    case 'ft232': return { name: 'IC FT232RL', note: 'SSOP-28, SMD kaki rapat 0,65 mm, perlu solder halus' }
+    case 'connector': return { name: p.style === 'usb' ? 'Konektor USB-B, siku' : p.style === 'db9' ? 'Konektor DB9 betina, siku' : `Pin header 1x${p.pins!.length}`, note: p.pins!.map((x, i) => `${i + 1} ${x}`).join(', ') }
   }
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import { circuitSchema, type Circuit } from '../lib/circuit.ts'
+import { circuitSchema, inputsOf, type Circuit } from '../lib/circuit.ts'
 import type { Sim } from '../lib/designer.ts'
 import { applyChanges, step, type Hold, type Tolerance } from '../lib/whatif.ts'
 
@@ -102,4 +102,10 @@ test('a check can ask for another supply voltage', async () => {
     nets: [{ name: 'BAT', pins: ['J1.1', 'R1.1', 'RV1.3', 'U1.VCC'] }, { name: 'GND', pins: ['J1.2', 'D1.A', 'RV1.1', 'U1.GND', 'U1.INP2', 'LED1.K'] }, { name: 'REF', pins: ['R1.2', 'D1.K', 'U1.INP1'] }, { name: 'SENSE', pins: ['RV1.W', 'U1.INN1'] }, { name: 'OUT', pins: ['U1.OUT1', 'R2.1'] }, { name: 'LA', pins: ['R2.2', 'LED1.A'] }, { name: 'FB', pins: ['U1.INN2', 'U1.OUT2'] }],
     expect: [{ text: 'mati pada 9 V', target: 'LED1', min: 0, max: 0.1, unit: 'mA' }, at(7, 2, 10), at(8.5, 0, 0.1), at(8.5, 2, 10)] })
   assert.deepEqual(passes(await sim(c)), [true, true, true, false]); c.expect.pop(); const r = await tolerance(c, 6); assert.equal(r.runs, 6); assert.equal(r.checks.length, 3)
+})
+test('a USB serial chip is driven from the lab, at 5 V or 3.3 V', async () => {
+  const c = get('usbttl'), low = get('usbttl'), net = (n: string) => low.nets.find((x) => x.name === n)!; net('VBUS').pins = net('VBUS').pins.filter((p) => p !== 'U1.VCCIO'); net('V3').pins.push('U1.VCCIO')
+  assert.deepEqual(inputsOf(c).map((x) => x.name), ['Data alat', 'U1_TXD', 'U1_RTS']); assert.ok(applyChanges(c, { hold: { U1_TXD: 'low' } })); assert.equal(applyChanges(c, { hold: { U1_DTR: 'low' } }), null)
+  const [a, b, d, t] = await Promise.all([sim(c, { U1_TXD: 'low' }), sim(c, { U1_TXD: 'high' }), sim(low, { U1_TXD: 'high' }), tolerance(c, 8)])
+  assert.ok(a.live!.nets.TXD.at(-1)! < 0.1 && b.live!.nets.TXD.at(-1)! > 4.5); assert.ok(Math.abs(d.live!.nets.TXD.at(-1)! - 3.3) < 0.1); assert.equal(t.passed, 8)
 })

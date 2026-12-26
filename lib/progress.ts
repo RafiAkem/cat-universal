@@ -11,7 +11,7 @@ export type Progress = { stage: Stage; attempt: number; retry: boolean; title: s
 
 const file = path.join(os.tmpdir(), 'cat-timings.json'), KEEP = 30
 // Seconds measured before any history exists
-const start: Record<Stage, number> = { think: 21, write: 7, simulate: 2, layout: 14, draw: 4 }
+const start: Record<Stage, number> = { think: 60, write: 8, simulate: 2, layout: 14, draw: 4 }
 type Times = Record<Stage, number>
 const load = (): Times[] => { try { const x = JSON.parse(readFileSync(file, 'utf8')); return Array.isArray(x) ? x : [] } catch { return [] } }
 const median = (a: number[]) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)]
