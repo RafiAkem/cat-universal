@@ -1,0 +1,172 @@
+* Circuit JSON to SPICE Netlist
+.SUBCKT library_simulation_spice_subcircuit_0 C B E
+
+.subckt BC547M C B E
+Q1 C B E QBC
+.model QBC NPN(BF=330 IS=1.8e-14 VAF=80 CJC=5p CJE=13p TF=0.6n TR=100n)
+.ends BC547M
+
+Xentry C B E BC547M
+.ENDS library_simulation_spice_subcircuit_0
+.SUBCKT library_simulation_spice_subcircuit_1 A K GND VO VE VCC
+
+.subckt N137M A K GND VO VE VCC
+DL A KI DIR
+VS KI K 0
+BX X 0 V = 1/(1+exp(-(I(VS)-0.003)/0.0002))
+RX X Y 1k
+CX Y 0 50p
+SO VO GND Y 0 SWO
+RVE VE VCC 20k
+RVC VCC GND 700
+.model DIR D(IS=1e-17 N=1.6 RS=3)
+.model SWO SW(VT=0.5 VH=0.05 RON=25 ROFF=10Meg)
+.ends N137M
+
+Xentry A K GND VO VE VCC N137M
+.ENDS library_simulation_spice_subcircuit_1
+.SUBCKT library_simulation_spice_subcircuit_2 A K GND VO VE VCC
+
+.subckt N137M A K GND VO VE VCC
+DL A KI DIR
+VS KI K 0
+BX X 0 V = 1/(1+exp(-(I(VS)-0.003)/0.0002))
+RX X Y 1k
+CX Y 0 50p
+SO VO GND Y 0 SWO
+RVE VE VCC 20k
+RVC VCC GND 700
+.model DIR D(IS=1e-17 N=1.6 RS=3)
+.model SWO SW(VT=0.5 VH=0.05 RON=25 ROFF=10Meg)
+.ends N137M
+
+Xentry A K GND VO VE VCC N137M
+.ENDS library_simulation_spice_subcircuit_2
+.SUBCKT library_simulation_spice_subcircuit_3 A K NC E C B
+
+.subckt CNY17M A K NC E C B
+DL A KI DIR
+VS KI K 0
+FP C B VS 0.0048
+Q1 C B E QPH
+RNC NC K 1G
+RB B E 50Meg
+.model DIR D(IS=1e-18 N=1.3 RS=2 CJO=25p)
+.model QPH NPN(BF=500 IS=1e-14 VAF=80 CJC=8p CJE=10p TF=0.5n TR=50n)
+.ends CNY17M
+
+Xentry A K NC E C B CNY17M
+.ENDS library_simulation_spice_subcircuit_3
+.SUBCKT library_simulation_spice_subcircuit_4 A K NC E C B
+
+.subckt CNY17M A K NC E C B
+DL A KI DIR
+VS KI K 0
+FP C B VS 0.0048
+Q1 C B E QPH
+RNC NC K 1G
+RB B E 50Meg
+.model DIR D(IS=1e-18 N=1.3 RS=2 CJO=25p)
+.model QPH NPN(BF=500 IS=1e-14 VAF=80 CJC=8p CJE=10p TF=0.5n TR=50n)
+.ends CNY17M
+
+Xentry A K NC E C B CNY17M
+.ENDS library_simulation_spice_subcircuit_4
+.SUBCKT library_simulation_spice_subcircuit_5 GNDI VIN GNDO VO
+
+.subckt B0505M GNDI VIN GNDO VO
+RI VIN GNDI 100
+VS X GNDO 5
+RS X VO 1
+.ends B0505M
+
+Xentry GNDI VIN GNDO VO B0505M
+.ENDS library_simulation_spice_subcircuit_5
+.SUBCKT library_simulation_spice_subcircuit_6 C B E
+
+.subckt BC547M C B E
+Q1 C B E QBC
+.model QBC NPN(BF=330 IS=1.8e-14 VAF=80 CJC=5p CJE=13p TF=0.6n TR=100n)
+.ends BC547M
+
+Xentry C B E BC547M
+.ENDS library_simulation_spice_subcircuit_6
+.SUBCKT library_simulation_spice_subcircuit_7 C B E
+
+.subckt BC547M C B E
+Q1 C B E QBC
+.model QBC NPN(BF=330 IS=1.8e-14 VAF=80 CJC=5p CJE=13p TF=0.6n TR=100n)
+.ends BC547M
+
+Xentry C B E BC547M
+.ENDS library_simulation_spice_subcircuit_7
+.SUBCKT library_simulation_spice_subcircuit_8 C B E
+
+.subckt BC547M C B E
+Q1 C B E QBC
+.model QBC NPN(BF=330 IS=1.8e-14 VAF=80 CJC=5p CJE=13p TF=0.6n TR=100n)
+.ends BC547M
+
+Xentry C B E BC547M
+.ENDS library_simulation_spice_subcircuit_8
+.SUBCKT library_simulation_spice_subcircuit_9 C B E
+
+.subckt BC547M C B E
+Q1 C B E QBC
+.model QBC NPN(BF=330 IS=1.8e-14 VAF=80 CJC=5p CJE=13p TF=0.6n TR=100n)
+.ends BC547M
+
+Xentry C B E BC547M
+.ENDS library_simulation_spice_subcircuit_9
+.SUBCKT library_simulation_spice_subcircuit_10 C B E
+
+.subckt BC547M C B E
+Q1 C B E QBC
+.model QBC NPN(BF=330 IS=1.8e-14 VAF=80 CJC=5p CJE=13p TF=0.6n TR=100n)
+.ends BC547M
+
+Xentry C B E BC547M
+.ENDS library_simulation_spice_subcircuit_10
+.SUBCKT library_simulation_spice_subcircuit_11 A K
+
+.subckt D4148M A K
+D1 A K D4148
+.model D4148 D(IS=2.52n N=1.752 RS=0.568 CJO=4p TT=20n BV=100)
+.ends D4148M
+
+Xentry A K D4148M
+.ENDS library_simulation_spice_subcircuit_11
+RR1 T_TXD N1 4.7K
+RR2 T_VP N2 390
+RR10 T_VP T_RXD 2.2K
+CC1 T_VP 0 100N
+RR11 T_VP N6 1K
+RR12 T_VP N7 1K
+CC3 T_VP 0 10U
+CC4 T_VR 0 10U
+CC2 T_VR 0 100N
+RR3 T_VR T_TN 2.2K
+RR4 T_TN N8 10K
+RR5 T_VR T_TI 4.7K
+RR6 T_TC N9 10K
+RR7 T_VR T_PU 4.7K
+RR17 T_VR N4 390
+RR16 T_RC N10 10K
+RR15 T_VR T_RI 4.7K
+RR14 T_RN N11 10K
+RR13 T_VR T_RN 4.7K
+RR8 T_DOUT N12 47K
+RR9 N12 0 100K
+Xsimulation_spice_subcircuit_0 N3 N1 0 library_simulation_spice_subcircuit_0
+Xsimulation_spice_subcircuit_1 N2 N3 0 T_TN T_VR T_VR library_simulation_spice_subcircuit_1
+Xsimulation_spice_subcircuit_2 N4 N5 0 T_RXD T_VP T_VP library_simulation_spice_subcircuit_2
+Xsimulation_spice_subcircuit_3 N6 T_RTS N26 0 T_PTT N27 library_simulation_spice_subcircuit_3
+Xsimulation_spice_subcircuit_4 N7 T_DTR N28 0 T_KEY N29 library_simulation_spice_subcircuit_4
+Xsimulation_spice_subcircuit_5 0 T_VP 0 T_VR library_simulation_spice_subcircuit_5
+Xsimulation_spice_subcircuit_6 T_TI N8 0 library_simulation_spice_subcircuit_6
+Xsimulation_spice_subcircuit_7 T_DIN N9 0 library_simulation_spice_subcircuit_7
+Xsimulation_spice_subcircuit_8 N5 N10 0 library_simulation_spice_subcircuit_8
+Xsimulation_spice_subcircuit_9 T_RI N11 0 library_simulation_spice_subcircuit_9
+Xsimulation_spice_subcircuit_10 T_RN N12 0 library_simulation_spice_subcircuit_10
+Xsimulation_spice_subcircuit_11 0 N12 library_simulation_spice_subcircuit_11
+.END

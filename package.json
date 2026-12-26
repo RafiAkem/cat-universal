@@ -1,0 +1,29 @@
+{
+  "name": "cat-universal-web",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "data": "node scripts/board.mjs && node scripts/schematic.mjs && node scripts/generate.mjs",
+    "fetch:ngspice": "curl -sL https://jscdn.tscircuit.com/@tscircuit/eecircuit-engine/1.7.13/+esm -o hardware/ngspice.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.188.0",
+    "circuit-json": "^0.0.575",
+    "circuit-json-to-connectivity-map": "^0.0.38",
+    "circuit-to-svg": "^0.0.436",
+    "schematic-symbols": "^0.0.252",
+    "typescript": "^5.9.3"
+  },
+  "private": true
+}
