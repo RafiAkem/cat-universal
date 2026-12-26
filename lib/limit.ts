@@ -7,12 +7,13 @@ export function allow(req: Request, name: string, max: number, windowMs: number)
   hits.set(key, [...recent, now]); return true
 }
 // Caps total spend across all visitors, whatever their IP
-let day = '', used = 0
-export function withinDailyBudget(max: number) {
+let day = ''
+const used: Record<string, number> = {}
+export function withinDailyBudget(max: number, name = 'read') {
   const today = new Date().toISOString().slice(0, 10)
-  if (today !== day) { day = today; used = 0 }
-  if (used >= max) return false
-  used++; return true
+  if (today !== day) { day = today; for (const k of Object.keys(used)) delete used[k] }
+  if ((used[name] ?? 0) >= max) return false
+  used[name] = (used[name] ?? 0) + 1; return true
 }
 export async function readJson(req: Request, maxBytes: number): Promise<any> {
   const reader = req.body?.getReader(); if (!reader) return null

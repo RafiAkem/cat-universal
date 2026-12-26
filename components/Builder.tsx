@@ -5,9 +5,9 @@ import type { Design, Sim, Step } from '../lib/designer'
 import type { Job } from '../lib/jobs'
 
 const CircuitBoard = dynamic(() => import('./CircuitBoard'), { ssr: false, loading: () => <div className="view" /> })
-const examples = ['LED kedip 1 kali per detik, 5 V', 'Saklar transistor untuk menyalakan LED dari sinyal 3,3 V', 'PTT radio lewat optocoupler dari sinyal 5 V']
+const examples = ['LED kedip 1 kali per detik, 5 V', 'Saklar transistor untuk menyalakan LED dari sinyal 3,3 V', 'PTT radio lewat optocoupler dari sinyal 5 V', 'Interface CAT radio Kenwood dari port serial DB9']
 const stepText: Record<Step, string> = { design: 'AI merancang rangkaian', simulate: 'Menjalankan simulasi', layout: 'Menyusun PCB dan memeriksa jalurnya', repair: 'AI memperbaiki rangkaian' }
-const files = [['gerber.zip', 'Gerber', 'Untuk pesan cetak PCB'], ['kicad.zip', 'Proyek KiCad', 'Untuk mengubah desain'], ['skema.svg', 'Skema SVG', 'Untuk dibagikan'], ['komponen.csv', 'Daftar komponen', 'Untuk belanja']]
+const files = [['gerber.zip', 'Gerber', 'Untuk pesan cetak PCB'], ['kicad.zip', 'Papan KiCad', 'Untuk mengubah PCB'], ['skema.svg', 'Skema SVG', 'Untuk dibagikan'], ['komponen.csv', 'Daftar komponen', 'Untuk belanja']]
 const num = (v: number) => String(+v.toFixed(Math.abs(v) < 1 ? 2 : 1)).replace('-0', '0').replace('.', ',')
 const colors = ['#9a5b2c', '#1b6e3c', '#7a3fa0', '#b42318', '#0f172a']
 const PLAY_SECONDS = 8, ROW = 58
@@ -47,7 +47,7 @@ function Outcome({ id, d }: { id: string; d: Design }) {
       </section>
       <section><h2>Simulasi</h2><Scope sim={sim} t={t} setT={setT} /><p className="mut">Dihitung dengan ngspice memakai model komponen tipikal. Sinyal masukan dan beban di sini adalah model.</p></section>
       <section><h2>Skema</h2><a className="sheet" href={url('skema.svg')} target="_blank"><img src={url('skema.svg')} alt={`Skema ${c.title}`} /></a></section>
-      <section><h2>PCB</h2><p className="mut">Merah lapis atas, biru lapis bawah.</p><a className="sheet pcb" href={url('pcb.svg')} target="_blank"><img src={url('pcb.svg')} alt={`Jalur PCB ${c.title}`} /></a></section>
+      <section><h2>PCB</h2><p className="mut">Hijau terang adalah jalur tembaga. Area besar di belakang adalah ground.</p><a className="sheet pcb" href={url('pcb.svg')} target="_blank"><img src={url('pcb.svg')} alt={`Jalur PCB ${c.title}`} /></a></section>
       <section className="split">
         <div><h2>Komponen</h2><table><thead><tr><th>Komponen</th><th>Jumlah</th><th>Kode dan fungsi</th></tr></thead><tbody>{built.bom.map((b) => <tr key={b.name + b.note}><td>{b.name}<small>{b.note}</small></td><td>{b.refs.length}</td><td>{b.purpose.map((p) => <div key={p}>{p}</div>)}</td></tr>)}</tbody></table></div>
         <div><h2>Unduh</h2><ul className="files">{files.map(([f, n, x]) => <li key={f}><a href={url(f)} download={f}>{n}</a><small>{x}</small></li>)}</ul>
@@ -83,7 +83,7 @@ export default function Builder() {
         <textarea id="need" rows={3} maxLength={1500} value={text} onChange={(e) => setText(e.target.value)} />
         <div className="examples"><span>Contoh</span>{examples.map((x) => <button type="button" key={x} disabled={busy} onClick={() => setText(x)}>{x}</button>)}</div>
         <button className="primary" disabled={busy || text.trim().length < 8}>{busy ? 'Membuat...' : 'Buat rangkaian'}</button>
-        <p className="mut">Bisa memakai resistor, kapasitor, LED, dioda, transistor NPN, NE555, dan optocoupler, untuk DC 3 sampai 12 V. Permintaanmu dikirim ke layanan AI.</p>
+        <p className="mut">Bisa memakai resistor, kapasitor, LED, dioda, transistor NPN, NE555, optocoupler, pin header, dan DB9, untuk DC 3 sampai 12 V. Permintaanmu dikirim ke layanan AI.</p>
         {job?.state === 'busy' && <p className="progress" role="status">{stepText[job.step]}{job.attempt > 1 && `, percobaan ${job.attempt}`}. <span>{seconds} detik</span></p>}
         {error && <p className="bad" role="alert">{error}</p>}
       </form>

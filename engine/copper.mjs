@@ -33,6 +33,13 @@ export function checkCopper(c, json) {
   const up = shapes.map((_, i) => i), find = (i) => (up[i] === i ? i : (up[i] = find(up[i])))
   for (let i = 0; i < shapes.length; i++) for (let k = 0; k < i; k++) if (sameLayer(shapes[i], shapes[k]) && distance(shapes[i], shapes[k]) < 0.001) up[find(i)] = find(k)
 
+  // Ground areas: outline edges count as copper edges, and a shape inside an area touches it
+  const ring = (v) => v.vertices.map((p, i, all) => [[p.x, p.y], [all[(i + 1) % all.length].x, all[(i + 1) % all.length].y], 0])
+  const inside = ([x, y], segs) => { let k = false; for (const [a, b] of segs) if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) k = !k; return k }
+  const areas = of('pcb_copper_pour').map((e) => ({ layer: e.layer, segs: [e.brep_shape.outer_ring, ...e.brep_shape.inner_rings].flatMap(ring) }))
+  const areaGap = areas.map((A) => shapes.map((s) => (!sameLayer(s, A) ? Infinity : inside(s.segs[0][0], A.segs) ? -1 : distance(s, A))))
+  const areaNets = areas.map((_, k) => new Set(shapes.flatMap((s, i) => (areaGap[k][i] < 0.001 ? [find(i)] : []))))
+
   const islands = {}, netOf = {}
   shapes.forEach((x, i) => { if (x.pin && net[x.pin]) { (islands[find(i)] ??= []).push(x.pin); netOf[find(i)] = net[x.pin] } })
   const key = (a) => [...a].sort().join(' '), have = new Set(Object.values(islands).map(key))
@@ -43,6 +50,13 @@ export function checkCopper(c, json) {
     if (g < gap) gap = g
     if (iso && a && b && group(a) !== group(b) && g < barrier) barrier = g
   }
+  // An area may touch one net only, and that net must be a supply minus
+  areas.forEach((A, k) => {
+    const touched = [...areaNets[k]].map((i) => netOf[i] ?? '?')
+    if (touched.length !== 1 || !c.supplies.some((s) => s.minus === touched[0])) broken.push(`${touched.join(' + ') || 'nothing'} (ground area)`)
+    shapes.forEach((_, i) => { const g = areaGap[k][i], n = netOf[find(i)]; if (n === touched[0] || g === Infinity) return; if (g < gap) gap = g; if (iso && n && group(n) !== group(touched[0]) && g < barrier) barrier = g })
+    areas.slice(0, k).forEach((B) => { if (B.layer !== A.layer) return; const g = distance(A, B); if (g < gap) gap = g; if (iso && g < barrier) barrier = g })
+  })
   const wires = shapes.filter((x) => x.layer !== '*').map((x) => ({ a: x.segs[0][0], b: x.segs[0][1], width: x.segs[0][2], layer: x.layer }))
   return { broken, gap: +gap.toFixed(3), barrier: iso ? +barrier.toFixed(2) : null, wires }
 }

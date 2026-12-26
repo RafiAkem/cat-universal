@@ -8,8 +8,8 @@ import { AiError } from './ai.ts'
 export type Check = Circuit['expect'][number] & { pass: boolean; low: number; high: number }
 export type Sim = { end: number; limits: string[]; checks: Check[]; traces: { name: string; unit: 'V' | 'mA'; data: number[] }[] }
 export type Built = {
-  board: { w: number; h: number; barrier: number | null; parts: { p: Part; x: number; y: number; r: number }[]; pads: number[][]; vias: number[][]; traces: number[][] }
-  gap: number; isolation: number | null; bom: { name: string; note: string; refs: string[]; purpose: string[]; part: Part }[]
+  board: { w: number; h: number; holes: number[][]; barrier: number | null; parts: { p: Part; x: number; y: number; r: number }[]; pads: number[][]; vias: number[][]; traces: number[][] }
+  gap: number; clutter: number; isolation: number | null; bom: { name: string; note: string; refs: string[]; purpose: string[]; part: Part }[]
 }
 export type Design = { circuit: Circuit; sim: Sim; built: Built; attempts: number }
 export type Step = 'design' | 'simulate' | 'layout' | 'repair'
@@ -23,8 +23,8 @@ If the request needs something outside the catalogue or limits below, or is not 
 
 Otherwise reply:
 {"title":string,"summary":string,
-"supplies":[{"plus":NET,"minus":NET,"volts":number}],
-"parts":[{"ref":string,"type":string,"value":number|null,"color":string|null,"pins":[string]|null,"purpose":string}],
+"supplies":[{"plus":NET,"minus":NET,"volts":number,"external":boolean,"max_ma":number|null}],
+"parts":[{"ref":string,"type":string,"value":number|null,"color":string|null,"pins":[string]|null,"style":"header"|"db9"|null,"link":[int,int]|null,"purpose":string}],
 "nets":[{"name":NET,"pins":["REF.PIN"]}],
 "signals":[{"name":string,"net":NET,"minus":NET,"low":number,"high":number,"hz":number|null}],
 "loads":[{"name":string,"from":NET,"to":NET,"ohms":number}],
@@ -39,22 +39,29 @@ Catalogue (type, ref prefix, pins):
 - npn Q: C, B, E. BC547B, up to 80 mA.
 - ne555 U: GND, TRIG, OUT, RESET, CTRL, THRES, DISCH, VCC. Needs 4.5 V or more. OUT high is about VCC - 1.4 V. Tie RESET to VCC when unused, put 1e-8 F from CTRL to GND, and 1e-7 F across VCC and GND.
 - optocoupler U: A, K, E, C. CNY17-4, transistor output. Never connect NC or B. Give the LED 5 to 10 mA.
-- connector J: pins 1, 2, 3... "pins" lists 2 to 6 short labels in that order, for example ["+5V","GND"].
+- connector J: pins 1, 2, 3... "pins" lists 2 to 9 short labels in that order, for example ["+5V","GND"]. Label unused pins "NC" and leave them out of nets. style "db9" is a PC serial port and needs all 9 labels: ["DCD","RXD","TXD","DTR","GND","DSR","RTS","CTS","RI"]. link joins two pins with a fitted jumper; put the options in purpose.
 
 Rules:
 - NET names are uppercase letters, digits and underscores, starting with a letter, at most 16 characters. Refs are the prefix plus a number.
 - Every net has at least 2 pins, every pin appears once, every part pin is connected (except CTRL, DISCH, NC, B).
-- At most 24 parts and 2 supplies, each 3 to 12 V. Use the fewest parts that do the job well.
+- At most 30 parts and 3 supplies, each 3 to 12 V. Use the fewest parts that do the job well.
 - Every supply, signal and load net must reach a connector pin. A signal is an outside input: it must not be on a supply net.
+- A supply that exists only inside connected equipment, such as the pull-up supply of a radio, has external true: its plus is not a net and not on a connector, and only loads may use it. Model an input with an internal pull-up as a load from that supply to the net. Never invent a connector pin that the real plug does not have.
+- A PC serial port has no supply pin. Take power from RTS as a supply of 10 V with max_ma 8, and tell the user that the program must switch RTS on.
 - With an optocoupler, both sides must be separate: different grounds, one connector per side, and a supply for each side even when the outside device provides it. State that supply in notes.
 - Buttons and switches are external: bring the contact to a connector and model it as a signal.
 - "signals" become square waves in the simulation. Leave hz null for on/off inputs.
-- "expect" is measured in a SPICE simulation and must prove that the request is met: 1 to 8 checks, including both the on and off state when there is an input. target is a net name for V, a part ref for mA, a net or LED ref for Hz. Voltages are measured against the minus of the same side. Use when only for on/off signals. It lists every condition that must hold together: with two inputs, name both and check all four combinations. For something that oscillates by itself, such as a 555 output or its LED, use phase to check its high or low level; never check it without phase or Hz. Use honest limits: about 20 percent around a requested frequency or time, never a range so wide that a broken circuit passes. LED current when off: 0 to 0.1 mA.
+- "expect" is measured in a SPICE simulation and must prove that the request is met: 1 to 12 checks, including both the on and off state when there is an input. At most 12. target is a net name for V, a part ref for mA, a net or LED ref for Hz. Voltages are measured against the minus of the same side. Use when only for on/off signals. It lists every condition that must hold together: with two inputs, name both and check all four combinations. For something that oscillates by itself, such as a 555 output or its LED, use phase to check its high or low level; never check it without phase or Hz. Use honest limits: about 20 percent around a requested frequency or time, never a range so wide that a broken circuit passes. LED current when off: 0 to 0.1 mA.
+- RS-232 signals (DB9, seen from the PC): idle or mark is about -10 V, space is +10 V. TXD, RTS and DTR leave the PC, RXD, CTS, DSR and DCD enter it. Protect an optocoupler LED against reverse voltage with an antiparallel 1N4148. RXD must reach 3 V or more for space and 0.5 V or less for mark.
+- CAT interface facts. Kenwood ACC1, 6 pin DIN: 1 GND, 2 TXD (radio output), 3 RXD (radio input, internal pull-up to 5 V), 4 CTS, 5 RTS, 6 NC; join 4 and 5 on the board; its TTL is inverted: idle is LOW (0 V), space is HIGH (5 V). Yaesu FT-890/900, 6 pin mini-DIN: 1 GND, 2 serial out, 3 serial in, 4 PTT (active low); normal TTL: idle HIGH, space LOW. Icom CI-V, 3.5 mm: tip data both ways, sleeve GND, idle HIGH. For any other radio, use the pin names from the request, or generic names, and say in notes that the pinout must be checked.
+- A CAT interface isolates PC and radio with one optocoupler per direction. Work out for each direction which level lights the LED and what the output then does, so that mark stays mark. Use the DB9 port unless the request names USB or TTL. Model TXD of the PC as a signal from -10 to 10 V and TXD of the radio as a signal from 0 to 5 V, and check both levels in both directions.
 - 555 astable: f = 1.44 / ((R1 + 2 R2) C), R1 from VCC to DISCH, R2 from DISCH to THRES and TRIG joined, C from there to GND.
-- title, summary, purpose, text and notes are in simple Indonesian without dashes as punctuation. The summary says how the circuit works in 1 to 3 sentences. Notes state assumptions the user should confirm, such as a chosen voltage.`
+- title, summary, purpose, text and notes are in simple Indonesian without dashes as punctuation. The summary says how the circuit works in 1 to 3 sentences, at most 350 characters. The schematic, PCB and simulation are produced from your data, so never say they are missing. Notes state only assumptions the user should confirm, such as a chosen voltage.`
 
 async function ask(messages: { role: string; content: string }[]): Promise<string> {
-  const key = process.env.AI_API_KEY, base = process.env.AI_BASE_URL ?? 'https://api.nusagate.com/v1', model = process.env.AI_MODEL ?? 'deepseek-v4.1-flash'
+  // The designer can use a stronger model than the manual reader
+  const own = !!process.env.CIRCUIT_AI_API_KEY, key = own ? process.env.CIRCUIT_AI_API_KEY : process.env.AI_API_KEY
+  const base = (own ? process.env.CIRCUIT_AI_BASE_URL : process.env.AI_BASE_URL) ?? 'https://api.nusagate.com/v1', model = (own ? process.env.CIRCUIT_AI_MODEL : process.env.AI_MODEL) ?? 'deepseek-v4.1-flash'
   if (!key) throw new AiError('AI belum aktif. Isi AI_API_KEY di server.')
   const body = JSON.stringify({ model, messages, max_tokens: 16000, reasoning_effort: 'low' })
   let r: Response | null = null

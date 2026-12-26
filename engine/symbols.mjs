@@ -1,0 +1,125 @@
+// Schematic symbols in the classic hand-drawn style: round optocouplers and transistors, filled diodes, heavy ground bars.
+// Every pin sits on a 10 px grid. A symbol is { pins, rects, items, wires, marks, pen }, relative to its own origin.
+import { describe, pinsOf } from '../lib/circuit.ts'
+
+export const textWidth = (s, size) => String(s).length * size * 0.57
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const wrap = (s, n) => String(s).split(/\s+/).reduce((a, w) => { if (a.length && (a.at(-1) + ' ' + w).length <= n) a[a.length - 1] += ' ' + w; else a.push(w); return a }, [])
+
+export function pen() {
+  const svg = [], rects = [], texts = []
+  return {
+    svg, rects, texts,
+    line: (p, w = 2, extra = '') => svg.push(`<polyline points="${p.map((q) => q.join()).join(' ')}" fill="none" stroke="#111" stroke-width="${w}" ${extra}/>`),
+    poly: (p, fill = '#111') => svg.push(`<polygon points="${p.map((q) => q.join()).join(' ')}" fill="${fill}" stroke="#111" stroke-width="${fill === '#111' ? 0 : 2}"/>`),
+    circle: (x, y, r, fill = '#fff') => svg.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="#111" stroke-width="2"/>`),
+    box: (x, y, w, h, extra = '') => svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="#111" stroke-width="2" ${extra}/>`),
+    text(s, x, y, { size = 16, anchor = 'start', bold = false, color = '#111' } = {}) {
+      const w = textWidth(s, size) * (bold ? 1.06 : 1), x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x
+      svg.push(`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}"${bold ? ' font-weight="700"' : ''} fill="${color}">${esc(s)}</text>`)
+      texts.push([x0, y - size * 0.8, x0 + w, y + size * 0.22])
+    },
+    body: (...r) => rects.push(r),
+  }
+}
+const dirs = { L: [-1, 0], R: [1, 0], U: [0, -1], D: [0, 1] }
+const triangle = (g, x, y, [dx, dy], s = 11) => {
+  const k = s * 0.8, at = (a, b) => [x + dx * a - dy * b, y + dy * a + dx * b]
+  g.poly([at(-k, -s), at(-k, s), at(k, 0)]); g.line([at(k, -s - 1), at(k, s + 1)], 3)
+}
+const short = (p) => { const n = describe(p).name; return p.type === 'resistor' ? n.replace('Resistor ', '').replace(' ohm', '') : n.replace(/^\S+ /, '').replace(' 5 mm', '').replace(/^LED /, '') }
+
+/** All ways a part may be drawn. */
+export function variants(p, side) {
+  switch (p.type) {
+    case 'resistor': case 'capacitor': case 'led': case 'diode': return [0, 1, 2, 3]
+    case 'npn': return [0, 1]
+    case 'optocoupler': return side === undefined ? [0, 1, 2, 3] : side < 0 ? [0, 1] : [2, 3]
+    default: return [0]
+  }
+}
+/** ctx: { net, minus: Map(net -> index), plus: Map(net -> label) }. order is the row order of connector pins. */
+export function symbol(p, variant, ctx, side = -1, order = null) {
+  const g = pen(), pins = {}, value = short(p), wires = [], marks = []
+  let penalty = 0
+  const pin = (name, x, y, dir) => { pins[name] = { x, y, dir } }
+  if (['resistor', 'capacitor', 'led', 'diode'].includes(p.type)) {
+    const vertical = variant < 2, flip = variant % 2, [first, second] = flip ? [...pinsOf(p)].reverse() : pinsOf(p), L = p.type === 'resistor' ? 40 : 30
+    const at = (a, b) => (vertical ? [b, a] : [a, b]), dir = (vertical ? [0, 1] : [1, 0]).map((v) => (flip ? -v : v))
+    pin(first, ...at(-L, 0), vertical ? 'U' : 'L'); pin(second, ...at(L, 0), vertical ? 'D' : 'R')
+    if (p.type === 'resistor') {
+      g.line([at(-L, 0), at(-26, 0)]); g.line([at(26, 0), at(L, 0)])
+      if (vertical) g.box(-9, -26, 18, 52); else g.box(-26, -9, 52, 18)
+      g.body(...(vertical ? [-10, -L + 1, 10, L - 1] : [-L + 1, -10, L - 1, 10]))
+    } else if (p.type === 'capacitor') {
+      g.line([at(-L, 0), at(-5, 0)]); g.line([at(5, 0), at(L, 0)]); g.line([at(-5, -15), at(-5, 15)], 3); g.line([at(5, -15), at(5, 15)], 3)
+      if (p.value >= 0.99e-6) { const [x, y] = at(flip ? 17 : -17, -14); g.text('+', x, y + 5, { anchor: 'middle' }) }
+      g.body(...(vertical ? [-16, -L + 1, 16, L - 1] : [-L + 1, -16, L - 1, 16]))
+    } else {
+      g.line([at(-L, 0), at(L, 0)]); triangle(g, 0, 0, dir)
+      g.body(...(vertical ? [-13, -L + 1, 13, L - 1] : [-L + 1, -13, L - 1, 13]))
+      if (p.type === 'led') {
+        for (const o of [-7, 5]) { const [x, y] = vertical ? [-15, o] : [o, -15]; g.line([[x, y], [x - 11, y - 11]], 1.5); g.poly([[x - 14, y - 14], [x - 5, y - 11], [x - 11, y - 5]]) }
+        g.body(...(vertical ? [-31, -22, -13, 8] : [-22, -31, 8, -13]))
+      }
+    }
+    const tx = p.type === 'capacitor' ? 22 : 17
+    if (vertical) { g.text(p.ref, tx, -4, { bold: true }); g.text(value, tx, 14) }
+    else if (p.type === 'led') { g.text(p.ref, 0, 32, { bold: true, anchor: 'middle' }); g.text(value, 0, 49, { anchor: 'middle' }) }
+    else { g.text(p.ref, 0, p.type === 'capacitor' ? -22 : -17, { bold: true, anchor: 'middle' }); g.text(value, 0, p.type === 'capacitor' ? 34 : 28, { anchor: 'middle' }) }
+  } else if (p.type === 'npn') {
+    const m = variant ? -1 : 1
+    g.circle(0, 0, 26); pin('B', -m * 40, 0, m > 0 ? 'L' : 'R'); pin('C', m * 10, -40, 'U'); pin('E', m * 10, 40, 'D')
+    g.line([[-m * 40, 0], [-m * 9, 0]]); g.line([[-m * 9, -15], [-m * 9, 15]], 4); g.line([[-m * 9, -6], [m * 10, -19], [m * 10, -40]]); g.line([[-m * 9, 6], [m * 10, 19], [m * 10, 40]])
+    g.poly([[m * 10, 19], [-m * 1, 18], [m * 5, 9]])
+    g.text(p.ref, m * 32, -3, { bold: true, anchor: m > 0 ? 'start' : 'end' }); g.text('BC547B', m * 32, 15, { anchor: m > 0 ? 'start' : 'end' })
+    g.body(-27, -27, 27, 27); g.body(m > 0 ? -39 : 27, -6, m > 0 ? -27 : 39, 6); g.body(m * 10 - 5, -39, m * 10 + 5, 39)
+  } else if (p.type === 'optocoupler') {
+    const m = variant < 2 ? 1 : -1, down = variant % 2 === 0, X = (v) => v * m, T = -30, B = 30, [t, b] = down ? ['A', 'K'] : ['K', 'A'], no = { A: 1, K: 2, E: 4, C: 5 }, out = m > 0 ? 'L' : 'R', far = m > 0 ? 'R' : 'L'
+    g.circle(0, 0, 46); pin(t, X(-70), T, out); pin(b, X(-70), B, out); pin('C', X(70), T, far); pin('E', X(70), B, far)
+    g.line([[X(-70), T], [X(-20), T], [X(-20), B], [X(-70), B]]); triangle(g, X(-20), 0, [0, down ? 1 : -1], 10)
+    g.line([[X(13), -19], [X(13), 19]], 4); g.line([[X(13), -7], [X(29), T], [X(70), T]]); g.line([[X(13), 7], [X(29), B], [X(70), B]]); g.poly([[X(29), B], [X(18), 21], [X(25), 13]])
+    for (const o of [-8, 4]) { g.line([[X(-7), o], [X(5), o + 6]], 1.5); g.poly([[X(9), o + 8], [X(0), o + 8], [X(4), o + 1]]) }
+    g.text(no[t], X(-58), T - 6, { size: 13, anchor: 'middle' }); g.text(no[b], X(-58), B + 16, { size: 13, anchor: 'middle' }); g.text(5, X(58), T - 6, { size: 13, anchor: 'middle' }); g.text(4, X(58), B + 16, { size: 13, anchor: 'middle' })
+    g.text(p.ref, 0, -54, { bold: true, anchor: 'middle' }); g.text('CNY17-4', 0, 64, { anchor: 'middle' }); g.body(-69, -47, 69, 47)
+  } else if (p.type === 'ne555') {
+    g.box(-60, -80, 120, 160); g.body(-79, -99, 79, 99)
+    for (const [n, no, x, y, d, s] of [['DISCH', 7, -80, -50, 'L', 'DIS'], ['THRES', 6, -80, 0, 'L', 'THR'], ['TRIG', 2, -80, 50, 'L', 'TRIG'], ['OUT', 3, 80, 0, 'R', 'OUT'], ['RESET', 4, -30, -100, 'U', 'RST'], ['VCC', 8, 30, -100, 'U', 'VCC'], ['GND', 1, -30, 100, 'D', 'GND'], ['CTRL', 5, 30, 100, 'D', 'CTRL']]) {
+      pin(n, x, y, d); const [dx, dy] = dirs[d]
+      g.line([[x, y], [x - dx * 20, y - dy * 20]])
+      if (dx) { g.text(no, x - dx * 10, y - 6, { size: 13, anchor: 'middle' }); g.text(s, x - dx * 26, y + 5, { size: 14, anchor: dx < 0 ? 'start' : 'end' }) } else { g.text(no, x + 6, y - dy * 6 + (dy > 0 ? 0 : 10), { size: 13 }); g.text(s, x, dy > 0 ? 72 : -62, { size: 14, anchor: 'middle' }) }
+    }
+    g.text(p.ref, 4, -26, { bold: true, anchor: 'middle' }); g.text('NE555', 10, -8 + 32, { anchor: 'middle' })
+  } else {
+    // Connector: terminals face the circuit. Rows may be reordered, the printed numbers stay true.
+    const m = side < 0 ? 1 : -1, n = p.pins.length, rows = order ?? p.pins.map((_, i) => i), X = (v) => v * m, W = Math.max(70, ...p.pins.map((s) => textWidth(s, 15) + 34)), y0 = -20 * (n - 1) - ((n - 1) % 2 ? 10 : 0), db9 = p.style === 'db9'
+    const x0 = X(-24), x1 = X(-24 - W), top = y0 - 24, end = y0 + 40 * (n - 1) + 24
+    if (db9) g.poly([[x1, top + 4], [x0, top + 20 - 10], [x0, end - 10], [x1, end - 4]].map(([x, y], i) => [x, i === 0 ? y - 12 : i === 3 ? y + 12 : y]), '#fff'); else g.box(Math.min(x0, x1), top, W, end - top)
+    rows.forEach((k, i) => {
+      const y = y0 + 40 * i; pin(String(k + 1), 0, y, m > 0 ? 'R' : 'L')
+      g.line([[0, y], [X(-30), y]]); g.circle(X(-36), y, 5); g.text(k + 1, X(-11), y - 6, { size: 13, anchor: 'middle' }); g.text(p.pins[k], X(-48), y + 5, { size: 15, bold: true, anchor: m > 0 ? 'end' : 'start' })
+    })
+    if (p.link) { const [a, b] = p.link.map((k) => y0 + 40 * rows.indexOf(k - 1)); g.line([[X(-36), Math.min(a, b) + 6], [X(-36), Math.max(a, b) - 6]], 4) }
+    g.text(p.ref, x1, top - (db9 ? 14 : 8), { bold: true, anchor: m > 0 ? 'start' : 'end' })
+    wrap(p.purpose, 22).slice(0, 3).forEach((s, i) => g.text(s, x1, end + (db9 ? 26 : 18) + i * 17, { size: 14, anchor: m > 0 ? 'start' : 'end' }))
+    g.body(Math.min(x1, X(-1)), top - 8, Math.max(x1, X(-1)), end + 8)
+  }
+  // Open pins get a cross. Supply pins get a local ground or arrow symbol.
+  const open = p.type === 'optocoupler' ? [] : pinsOf(p).filter((n) => !ctx.net[`${p.ref}.${n}`])
+  for (const n of open) { const { x, y } = pins[n]; g.line([[x - 5, y - 5], [x + 5, y + 5]]); g.line([[x - 5, y + 5], [x + 5, y - 5]]); g.body(x - 6, y - 6, x + 6, y + 6) }
+  for (const [n, q] of Object.entries(pins)) {
+    const net = ctx.net[`${p.ref}.${n}`]; if (!net) continue
+    const minus = ctx.minus.get(net), plus = ctx.plus.get(net)
+    if (minus === undefined && plus === undefined) continue
+    const want = plus !== undefined ? 'U' : 'D'; let [x, y] = [q.x, q.y]
+    if (q.dir === 'L' || q.dir === 'R') { const dx = dirs[q.dir][0] * (plus !== undefined ? 30 : 20); g.line([[x, y], [x + dx, y]]); wires.push([[x, y], [x + dx, y]]); g.body(Math.min(x, x + dx), y - 4, Math.max(x, x + dx), y + 4); x += dx; penalty += p.type === 'connector' || p.type === 'optocoupler' ? 0 : 25 }
+    else if (q.dir !== want) { const dy = dirs[q.dir][1] * 10, dx = p.type === 'npn' ? Math.sign(q.x) * 40 : 40, w = [[x, y], [x, y + dy], [x + dx, y + dy]]; g.line(w); wires.push(w); g.body(Math.min(x, x + dx), y + dy - 4, Math.max(x, x + dx), y + dy + 4); x += dx; y += dy; penalty += 250 }
+    marks.push({ net, x, y }); q.done = true
+    if (plus !== undefined) { g.line([[x, y], [x, y - 12]]); g.poly([[x - 7, y - 10], [x + 7, y - 10], [x, y - 22]]); g.text(plus, x, y - 27, { size: 13, anchor: 'middle' }); g.body(x - 8, y - 23, x + 8, y - 1) }
+    else if (minus === 0) { g.line([[x, y], [x, y + 9]]); g.line([[x - 13, y + 9], [x + 13, y + 9]], 4); g.body(x - 14, y + 1, x + 14, y + 12) }
+    else { g.line([[x, y], [x, y + 8]]); g.poly([[x - 11, y + 8], [x + 11, y + 8], [x, y + 21]], '#fff'); g.body(x - 12, y + 1, x + 12, y + 22) }
+  }
+  const all = [...g.rects, ...g.texts], bounds = [Math.min(...all.map((r) => r[0])), Math.min(...all.map((r) => r[1])), Math.max(...all.map((r) => r[2])), Math.max(...all.map((r) => r[3]))]
+  return { pins, svg: g.svg, rects: g.rects, texts: g.texts, bounds, wires, marks, penalty }
+}
+export { dirs }

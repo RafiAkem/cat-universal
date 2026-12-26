@@ -46,6 +46,8 @@ RO OI OUT 10
 for (const p of c.parts) {
   const r = p.ref, at = (x) => net[`${r}.${x}`] ?? `open_${r}_${x}`
   if (p.type === 'resistor') L.push(`R${r} ${at(1)} ${at(2)} ${p.value}`)
+  // A fitted jumper
+  if (p.link) L.push(`R${r} ${at(p.link[0])} ${at(p.link[1])} 0.1`)
   if (p.type === 'capacitor') L.push(`C${r} ${at(1)} ${at(2)} ${p.value}`)
   if (p.type === 'led') {
     const k = p.color ?? 'red', [v, n] = ledModel[k]
@@ -107,7 +109,7 @@ else {
     if (p.type === 'capacitor' && p.value >= 0.99e-6) over(r, 'reverse voltage on an electrolytic', above(V(r + '.2'), V(r + '.1')), 0.5, 'V')
     if (p.type === 'led' || p.type === 'optocoupler') over(r, 'reverse LED voltage', above(V(r + '.K'), V(r + '.A')), 5, 'V')
   }
-  c.supplies.forEach((q, i) => over(q.plus, 'supply current', peak(d['vsup' + i]) * 1e3, 300, 'mA'))
+  c.supplies.forEach((q, i) => over(q.plus, 'supply current', peak(d['vsup' + i]) * 1e3, q.max_ma ?? 300, 'mA'))
 
   const pick = (a) => { const o = []; let i = 0; for (let j = 0; j < SAMPLES; j++) { while (i < t.length - 1 && t[i + 1] <= (j / SAMPLES) * end) i++; o.push(+a[i].toFixed(3)) } return o }
   const checks = c.expect.map((x) => {

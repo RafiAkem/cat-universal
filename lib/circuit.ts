@@ -10,21 +10,21 @@ const netName = z.string().regex(/^[A-Z][A-Z0-9_]{0,15}$/)
 
 export const circuitSchema = z.object({
   title: text(60),
-  summary: text(400),
-  supplies: z.array(z.object({ plus: netName, minus: netName, volts: z.number().min(3).max(12) })).min(1).max(2),
+  summary: text(600),
+  supplies: z.array(z.object({ plus: netName, minus: netName, volts: z.number().min(3).max(12), external: z.boolean().nullish(), max_ma: z.number().min(1).max(300).nullish() })).min(1).max(3),
   parts: z.array(z.object({
     ref, type: z.enum(partTypes), value: z.number().positive().nullish(),
     color: z.enum(['red', 'yellow', 'green', 'blue', 'white']).nullish(),
-    pins: z.array(text(10)).min(2).max(6).nullish(), purpose: text(120),
-  })).min(2).max(24),
+    pins: z.array(text(10)).min(2).max(9).nullish(), style: z.enum(['header', 'db9']).nullish(), link: z.array(z.number().int().min(1).max(9)).length(2).nullish(), purpose: text(120),
+  })).min(2).max(30),
   nets: z.array(z.object({ name: netName, pins: z.array(z.string().regex(/^[A-Z]+\d+\.[A-Z0-9]+$/)).min(2).max(30) })).min(2).max(30),
-  signals: z.array(z.object({ name: text(30), net: netName, minus: netName, low: z.number().min(0).max(12), high: z.number().min(0).max(12), hz: z.number().min(0.1).max(20000).nullish() })).max(3),
+  signals: z.array(z.object({ name: text(30), net: netName, minus: netName, low: z.number().min(-12).max(12), high: z.number().min(0).max(12), hz: z.number().min(0.1).max(20000).nullish() })).max(4),
   loads: z.array(z.object({ name: text(60), from: netName, to: netName, ohms: z.number().min(50).max(1e6) })).max(4),
   expect: z.array(z.object({
     text: text(140), target: z.string().max(20), // All listed conditions hold at once
     when: z.preprocess((v) => (v && !Array.isArray(v) ? [v] : v), z.array(z.object({ signal: text(30), level: z.enum(['high', 'low']) })).max(3).nullish()), phase: z.enum(['high', 'low']).nullish(),
     min: z.number(), max: z.number(), unit: z.enum(['V', 'mA', 'Hz']),
-  })).min(1).max(8),
+  })).min(1).max(12),
   notes: z.array(text(200)).max(5),
 })
 export type Circuit = z.infer<typeof circuitSchema>
@@ -62,10 +62,10 @@ export function tidy(raw: any): any {
   const each = (list: any, keys: string[]) => (Array.isArray(list) ? list.map((o: any) => ({ ...o, ...Object.fromEntries(keys.map((k) => [k, name(o?.[k])])) })) : list)
   const rawNets = new Set(raw.nets.map((n: any) => n?.name))
   return {
-    ...raw, title: cut(raw.title, 60), summary: cut(raw.summary, 400), supplies: each(raw.supplies, ['plus', 'minus']), signals: each(raw.signals ?? [], ['net', 'minus']), loads: each(raw.loads ?? [], ['from', 'to']),
+    ...raw, title: cut(raw.title, 60), summary: typeof raw.summary === 'string' && raw.summary.length > 600 ? raw.summary.slice(0, 600).replace(/[^.]*$/, '') || cut(raw.summary, 600) : raw.summary, supplies: each(raw.supplies, ['plus', 'minus']), signals: each(raw.signals ?? [], ['net', 'minus']), loads: each(raw.loads ?? [], ['from', 'to']),
     expect: Array.isArray(raw.expect) ? raw.expect.map((x: any) => ({ ...x, target: rawNets.has(x?.target) ? name(x.target) : x?.target })) : raw.expect,
     notes: (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 5).map((n: unknown) => cut(n, 200)),
-    parts: raw.parts.map((p: any) => ({ ...p, purpose: cut(p?.purpose, 120), pins: p?.type === 'connector' && Array.isArray(p.pins) ? p.pins.map((l: unknown) => cut(String(l), 10)) : null, color: p?.type === 'led' ? p.color : null })),
+    parts: raw.parts.map((p: any) => ({ ...p, purpose: cut(p?.purpose, 120), pins: p?.type === 'connector' && Array.isArray(p.pins) ? p.pins.map((l: unknown) => cut(String(l), 10)) : null, style: p?.type === 'connector' ? p.style : null, link: p?.type === 'connector' ? p.link : null, color: p?.type === 'led' ? p.color : null })),
     nets: raw.nets.map((n: any) => ({ ...n, name: name(n?.name), pins: Array.isArray(n?.pins) ? n.pins.map(pin) : n?.pins })),
   }
 }
@@ -81,10 +81,17 @@ export function groups(c: Circuit) {
   const find = (x: string): string => ((up[x] ??= x) === x ? x : (up[x] = find(up[x])))
   for (const n of c.nets) for (const p of n.pins) net[p] = n.name
   for (const p of c.parts) {
-    const sets = p.type === 'optocoupler' ? [['A', 'K'], ['C', 'E', 'B']] : p.type === 'connector' ? [] : [pinsOf(p)]
+    const sets = p.type === 'optocoupler' ? [['A', 'K'], ['C', 'E', 'B']] : p.type === 'connector' ? (p.link ? [p.link.map(String)] : []) : [pinsOf(p)]
     for (const s of sets) { const n = s.map((x) => net[`${p.ref}.${x}`]).filter(Boolean); for (const x of n) up[find(x)] = find(n[0]) }
   }
   for (const s of c.supplies) up[find(s.plus)] = find(s.minus)
+  // A bridge between pins of one connector belongs to that connector's side
+  for (const n of c.nets) {
+    const r = n.pins[0].split('.')[0]
+    if (r[0] !== 'J' || !n.pins.every((q) => q.startsWith(r + '.'))) continue
+    const other = c.nets.find((x) => x !== n && x.pins.some((q) => q.startsWith(r + '.')) && !x.pins.every((q) => q.startsWith(r + '.')))
+    if (other) up[find(n.name)] = find(other.name)
+  }
   return { net, group: (n: string) => find(n) }
 }
 export const isolated = (c: Circuit) => {
@@ -101,6 +108,8 @@ export function checkRules(c: Circuit): string[] {
     if (p.type === 'resistor' && !(p.value && p.value >= 10 && p.value <= 1e7)) e.push(`${p.ref}: resistor value must be 10 to 10000000 ohm.`)
     if (p.type === 'capacitor' && !(p.value && p.value >= 1e-11 && p.value <= 1e-3)) e.push(`${p.ref}: capacitor value must be 1e-11 to 1e-3 farad.`)
     if (p.type === 'connector' && !p.pins) e.push(`${p.ref}: a connector needs pin labels.`)
+    if (p.style === 'db9' && p.pins?.length !== 9) e.push(`${p.ref}: a db9 connector lists all 9 pin labels in order 1 to 9.`)
+    if (p.link && (p.link[0] === p.link[1] || p.link.some((k) => k > (p.pins?.length ?? 0)))) e.push(`${p.ref}: link must name two different pins.`)
   }
   for (const n of c.nets) for (const q of n.pins) {
     const [r, pin] = q.split('.'), p = parts.get(r)
@@ -120,7 +129,8 @@ export function checkRules(c: Circuit): string[] {
   const need = (n: string, what: string) => { if (!names.has(n)) e.push(`${what}: net ${n} does not exist.`); else if (!external.has(n)) e.push(`${what}: net ${n} must reach a connector pin.`) }
   const minus = new Set(c.supplies.map((s) => s.minus)), plus = new Set(c.supplies.map((s) => s.plus))
   if (plus.size !== c.supplies.length || [...plus].some((x) => minus.has(x))) e.push('Supply nets are shorted or reused.')
-  for (const s of c.supplies) { need(s.plus, 'supply'); need(s.minus, 'supply') }
+  for (const s of c.supplies) { if (!s.external) need(s.plus, 'supply'); else if (names.has(s.plus)) e.push(`supply ${s.plus} is external, so it must not be a net on the board.`); need(s.minus, 'supply') }
+  const outside = new Set(c.supplies.filter((s) => s.external).map((s) => s.plus))
   for (const s of c.signals) {
     need(s.net, `signal ${s.name}`)
     if (!minus.has(s.minus)) e.push(`signal ${s.name}: minus must be a supply minus net.`)
@@ -128,7 +138,7 @@ export function checkRules(c: Circuit): string[] {
     if (s.high <= s.low) e.push(`signal ${s.name}: high must be above low.`)
   }
   if (new Set(c.signals.map((s) => s.name)).size !== c.signals.length || new Set(c.signals.map((s) => s.net)).size !== c.signals.length) e.push('Each signal needs its own name and net.')
-  for (const l of c.loads) { need(l.from, `load ${l.name}`); need(l.to, `load ${l.name}`) }
+  for (const l of c.loads) for (const n of [l.from, l.to]) if (!outside.has(n)) need(n, `load ${l.name}`)
   if (e.length) return [...new Set(e)]
 
   const { net, group } = groups(c), powered = new Set(c.supplies.map((s) => group(s.minus)))
@@ -166,6 +176,6 @@ export function describe(p: Part): { name: string; note: string } {
     case 'npn': return { name: 'Transistor BC547B', note: 'TO-92, kaki C-B-E' }
     case 'ne555': return { name: 'IC NE555', note: 'DIP-8' }
     case 'optocoupler': return { name: 'Optocoupler CNY17-4', note: 'DIP-6' }
-    case 'connector': return { name: `Pin header 1x${p.pins!.length}`, note: p.pins!.map((x, i) => `${i + 1} ${x}`).join(', ') }
+    case 'connector': return { name: p.style === 'db9' ? 'Konektor DB9 betina, siku' : `Pin header 1x${p.pins!.length}`, note: p.pins!.map((x, i) => `${i + 1} ${x}`).join(', ') }
   }
 }

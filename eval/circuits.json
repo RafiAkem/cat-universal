@@ -306,5 +306,386 @@
    }
   ],
   "notes": []
+ },
+ "kenwood": {
+  "title": "Antarmuka CAT Radio Kenwood ACC1 Terisolasi",
+  "summary": "Rangkaian ini menghubungkan port serial DB9 komputer ke soket ACC1 radio Kenwood secara terisolasi menggunakan dua optocoupler. Sinyal RS232 dari komputer diubah menjadi logika TTL terbalik untuk radio, dan sebaliknya sinyal dari radio diteruskan ke komputer dengan daya dari pin RTS.",
+  "supplies": [
+   {
+    "plus": "PC_RTS",
+    "minus": "PC_GND",
+    "volts": 10,
+    "external": false,
+    "max_ma": 8
+   },
+   {
+    "plus": "RAD_5V",
+    "minus": "RAD_GND",
+    "volts": 5,
+    "external": true,
+    "max_ma": null
+   }
+  ],
+  "parts": [
+   {
+    "ref": "J1",
+    "type": "connector",
+    "value": null,
+    "color": null,
+    "pins": [
+     "DCD",
+     "RXD",
+     "TXD",
+     "DTR",
+     "GND",
+     "DSR",
+     "RTS",
+     "CTS",
+     "RI"
+    ],
+    "style": "db9",
+    "link": null,
+    "purpose": "Konektor serial DB9 ke komputer"
+   },
+   {
+    "ref": "J2",
+    "type": "connector",
+    "value": null,
+    "color": null,
+    "pins": [
+     "GND",
+     "TXD",
+     "RXD",
+     "CTS",
+     "RTS",
+     "NC"
+    ],
+    "style": "header",
+    "link": null,
+    "purpose": "Konektor DIN 6 pin ke port ACC1 radio Kenwood"
+   },
+   {
+    "ref": "U1",
+    "type": "optocoupler",
+    "value": null,
+    "color": null,
+    "pins": null,
+    "style": null,
+    "link": null,
+    "purpose": "Isolator sinyal data dari komputer ke radio"
+   },
+   {
+    "ref": "U2",
+    "type": "optocoupler",
+    "value": null,
+    "color": null,
+    "pins": null,
+    "style": null,
+    "link": null,
+    "purpose": "Isolator sinyal data dari radio ke komputer"
+   },
+   {
+    "ref": "D1",
+    "type": "diode",
+    "value": null,
+    "color": null,
+    "pins": null,
+    "style": null,
+    "link": null,
+    "purpose": "Melindungi LED optocoupler U1 dari tegangan balik RS232"
+   },
+   {
+    "ref": "R1",
+    "type": "resistor",
+    "value": 1200,
+    "color": null,
+    "pins": null,
+    "style": null,
+    "link": null,
+    "purpose": "Pembatas arus LED optocoupler U1 dari jalur TXD komputer"
+   },
+   {
+    "ref": "R2",
+    "type": "resistor",
+    "value": 560,
+    "color": null,
+    "pins": null,
+    "style": null,
+    "link": null,
+    "purpose": "Pembatas arus LED optocoupler U2 dari jalur TXD radio"
+   },
+   {
+    "ref": "R3",
+    "type": "resistor",
+    "value": 4700,
+    "color": null,
+    "pins": null,
+    "style": null,
+    "link": null,
+    "purpose": "Resistor pull down jalur RXD komputer saat optocoupler U2 mati"
+   }
+  ],
+  "nets": [
+   {
+    "name": "PC_GND",
+    "pins": [
+     "J1.5",
+     "U1.A",
+     "D1.K",
+     "R3.2"
+    ]
+   },
+   {
+    "name": "PC_RTS",
+    "pins": [
+     "J1.7",
+     "U2.C"
+    ]
+   },
+   {
+    "name": "PC_TXD",
+    "pins": [
+     "J1.3",
+     "R1.1"
+    ]
+   },
+   {
+    "name": "N_U1K",
+    "pins": [
+     "R1.2",
+     "U1.K",
+     "D1.A"
+    ]
+   },
+   {
+    "name": "PC_RXD",
+    "pins": [
+     "J1.2",
+     "U2.E",
+     "R3.1"
+    ]
+   },
+   {
+    "name": "RAD_GND",
+    "pins": [
+     "J2.1",
+     "U1.E",
+     "U2.K"
+    ]
+   },
+   {
+    "name": "RAD_TXD",
+    "pins": [
+     "J2.2",
+     "R2.1"
+    ]
+   },
+   {
+    "name": "N_U2A",
+    "pins": [
+     "R2.2",
+     "U2.A"
+    ]
+   },
+   {
+    "name": "RAD_RXD",
+    "pins": [
+     "J2.3",
+     "U1.C"
+    ]
+   },
+   {
+    "name": "RAD_HS",
+    "pins": [
+     "J2.4",
+     "J2.5"
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "name": "PC_TXD",
+    "net": "PC_TXD",
+    "minus": "PC_GND",
+    "low": -10,
+    "high": 10,
+    "hz": null
+   },
+   {
+    "name": "RAD_TXD",
+    "net": "RAD_TXD",
+    "minus": "RAD_GND",
+    "low": 0,
+    "high": 5,
+    "hz": null
+   }
+  ],
+  "loads": [
+   {
+    "name": "Pull up internal RXD radio",
+    "from": "RAD_5V",
+    "to": "RAD_RXD",
+    "ohms": 4700
+   },
+   {
+    "name": "Beban masukan RXD komputer",
+    "from": "PC_RXD",
+    "to": "PC_GND",
+    "ohms": 4700
+   }
+  ],
+  "expect": [
+   {
+    "text": "RXD radio rendah saat TXD komputer mark dan TXD radio mark",
+    "target": "RAD_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "low"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "low"
+     }
+    ],
+    "phase": null,
+    "min": 0,
+    "max": 0.5,
+    "unit": "V"
+   },
+   {
+    "text": "RXD komputer rendah saat TXD komputer mark dan TXD radio mark",
+    "target": "PC_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "low"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "low"
+     }
+    ],
+    "phase": null,
+    "min": 0,
+    "max": 0.5,
+    "unit": "V"
+   },
+   {
+    "text": "RXD radio tinggi saat TXD komputer space dan TXD radio mark",
+    "target": "RAD_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "high"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "low"
+     }
+    ],
+    "phase": null,
+    "min": 4.5,
+    "max": 5.1,
+    "unit": "V"
+   },
+   {
+    "text": "RXD komputer rendah saat TXD komputer space dan TXD radio mark",
+    "target": "PC_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "high"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "low"
+     }
+    ],
+    "phase": null,
+    "min": 0,
+    "max": 0.5,
+    "unit": "V"
+   },
+   {
+    "text": "RXD radio rendah saat TXD komputer mark dan TXD radio space",
+    "target": "RAD_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "low"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "high"
+     }
+    ],
+    "phase": null,
+    "min": 0,
+    "max": 0.5,
+    "unit": "V"
+   },
+   {
+    "text": "RXD komputer tinggi saat TXD komputer mark dan TXD radio space",
+    "target": "PC_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "low"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "high"
+     }
+    ],
+    "phase": null,
+    "min": 3,
+    "max": 10,
+    "unit": "V"
+   },
+   {
+    "text": "RXD radio tinggi saat TXD komputer space dan TXD radio space",
+    "target": "RAD_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "high"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "high"
+     }
+    ],
+    "phase": null,
+    "min": 4.5,
+    "max": 5.1,
+    "unit": "V"
+   },
+   {
+    "text": "RXD komputer tinggi saat TXD komputer space dan TXD radio space",
+    "target": "PC_RXD",
+    "when": [
+     {
+      "signal": "PC_TXD",
+      "level": "high"
+     },
+     {
+      "signal": "RAD_TXD",
+      "level": "high"
+     }
+    ],
+    "phase": null,
+    "min": 3,
+    "max": 10,
+    "unit": "V"
+   }
+  ],
+  "notes": [
+   "Program di komputer harus mengaktifkan sinyal RTS agar rangkaian sisi komputer mendapat catu daya 10 V.",
+   "Sisi radio memakai catu daya internal 5 V dari pull up jalur RXD pada soket ACC1 radio Kenwood.",
+   "Pin 4 CTS dan pin 5 RTS pada konektor DIN 6 pin radio dihubungkan langsung di papan rangkaian.",
+   "Ground sisi komputer dan ground sisi radio harus tetap terpisah agar isolasi optocoupler bekerja.",
+   "Rancangan ini menyediakan skema rangkaian dan simulasi kerja, sedangkan gambar tata letak PCB perlu dibuat terpisah dengan perangkat lunak PCB."
+  ]
  }
 }

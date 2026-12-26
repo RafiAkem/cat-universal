@@ -44,7 +44,11 @@ function build(el: HTMLDivElement, d: Board): Api {
       lamps[p.ref] = m; g.add(up(2.5, 5, m, 0, 0, 6.1), up(2.9, 1, m, 0, 0, 3.6), dome); for (const s of [-1, 1]) g.add(up(0.25, 4.5, steel, s * 1.27, 0, 1))
     } else if (p.type === 'capacitor' && p.value! >= 0.99e-6) { g.add(up(3, 10, mat('#23405e'), 0, 0, 5.4), up(2.7, 0.1, steel, 0, 0, 10.45), mesh(new T.BoxGeometry(0.3, 2, 9.6), mat('#dfe4e8'), 2.9, 0, 5.4)) }
     else if (p.type === 'capacitor') { const o = mesh(new T.CylinderGeometry(2.6, 2.6, 1.8, 24), mat('#cf8b3a'), 0, 0, 3.8); g.add(o); for (const s of [-1, 1]) g.add(up(0.25, 4, steel, s * 2.5, 0, 0.8)) }
-    else { const k = p.pins!.length; for (let i = 0; i < k; i++) { const x = (i - (k - 1) / 2) * 2.54; g.add(mesh(new T.BoxGeometry(2.5, 2.5, 2.5), black, x, 0, 1.25), mesh(new T.BoxGeometry(0.64, 0.64, 9), gold, x, 0, 3)) } }
+    else if (p.style === 'db9') {
+      const shell = mat('#b9bfc6', { metalness: 0.75, roughness: 0.35 }), body = mesh(new T.BoxGeometry(30.8, 9, 10), mat('#2a2d31'), 0, 1.4, 5), s = new T.Shape(); s.moveTo(-8.3, 9.2); s.lineTo(8.3, 9.2); s.lineTo(7, 1.4); s.lineTo(-7, 1.4); s.closePath()
+      const nose = mesh(new T.ExtrudeGeometry(s, { depth: 6, bevelEnabled: false }), shell, 0, -3.4, 0); nose.rotation.x = Math.PI / 2; g.add(body, mesh(new T.BoxGeometry(30.8, 0.8, 12.5), shell, 0, -3.5, 6.2), nose)
+      for (const x of [-12.5, 12.5]) { const o = mesh(new T.CylinderGeometry(2.4, 2.4, 5, 6), steel, x, -6.2, 5.3); g.add(o) }
+    } else { const k = p.pins!.length; for (let i = 0; i < k; i++) { const x = (i - (k - 1) / 2) * 2.54; g.add(mesh(new T.BoxGeometry(2.5, 2.5, 2.5), black, x, 0, 1.25), mesh(new T.BoxGeometry(0.64, 0.64, 9), gold, x, 0, 3)) } }
     return g
   }
   const ren = new T.WebGLRenderer({ antialias: true, alpha: true }); el.append(ren.domElement)
@@ -54,6 +58,7 @@ function build(el: HTMLDivElement, d: Board): Api {
   if (d.barrier !== null) for (let y = -d.h / 2 + 2; y < d.h / 2 - 1; y += 3) board.add(mesh(new T.BoxGeometry(0.35, 1.6, 0.05), white, d.barrier, y, 0.03))
   for (const [x1, y1, x2, y2, top, w] of d.traces) { const l = Math.hypot(x2 - x1, y2 - y1); if (l < 0.01) continue; const o = mesh(new T.BoxGeometry(l + w * 0.6, w, 0.08), copper, (x1 + x2) / 2, (y1 + y2) / 2, top ? 0.05 : -1.65); o.rotation.z = Math.atan2(y2 - y1, x2 - x1); board.add(o) }
   for (const p of d.pads) board.add(up(0.8, 1.9, gold, p[0], p[1], -0.8)); for (const v of d.vias) board.add(up(0.45, 1.9, gold, v[0], v[1], -0.8))
+  for (const [x, y] of d.holes) board.add(up(3, 1.64, gold, x, y, -0.8), up(1.6, 1.7, mat('#e8edf0'), x, y, -0.8))
   const height: Partial<Record<Part['type'], number>> = { resistor: 2.5, diode: 2.2, capacitor: 3.3, led: 3.6, npn: 3.3, ne555: 6.2, optocoupler: 5 }
   for (const q of d.parts) {
     const g = make(q.p); g.position.set(q.x, q.y, 0); g.rotation.z = (q.r * Math.PI) / 180; board.add(g)

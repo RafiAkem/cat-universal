@@ -71,9 +71,9 @@ A sentence becomes a new schematic, PCB, parts list and simulation. The AI only 
 
 1. `lib/circuit.ts` checks pins, values, shorts, supplies and isolation.
 2. `engine/sim.mjs` runs ngspice, then checks part limits and the expected behaviour.
-3. `engine/build.mjs` places and routes the board. `copper.mjs` and `schematic.mjs` rebuild the connections from the drawings and compare them with the circuit.
+3. `engine/build.mjs` places and routes the board. `draw.mjs` draws the schematic in a classic style. `copper.mjs` and `draw.mjs` read the connections back from the finished drawings and compare them with the circuit.
 4. Any failure goes back to the AI, up to 4 tries in total.
 
-Parts: resistor, capacitor, LED, 1N4148, BC547B, NE555, CNY17-4 and pin headers, 3 to 12 V DC. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
+Parts: resistor, capacitor, LED, 1N4148, BC547B, NE555, CNY17-4, pin headers and a DB9 socket, 3 to 12 V DC. The DB9 footprint follows the KiCad library. The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
 
-`engine/` has its own dependencies: run `npm ci --prefix engine`. It needs about 450 MB of memory, so the server makes one design at a time. `npm run eval:circuits` tests live requests with the AI.
+`engine/` has its own dependencies: run `npm ci --prefix engine`. It needs about 450 MB of memory, so the server makes one design at a time. `CIRCUIT_AI_*` in `.env.example` selects a separate model for this page. `npm run eval:circuits` tests live requests with the AI.

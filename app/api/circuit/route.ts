@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   // The layout engine needs about 450 MB, so one design runs at a time
   if ([...jobs.values()].some((j) => j.state === 'busy')) return fail('Sedang membuat rangkaian lain. Coba lagi sebentar.', 429)
   if (!allow(req, 'circuit', 10, 3_600_000)) return fail('Batas 10 rangkaian per jam tercapai. Coba lagi nanti.', 429)
-  if (!withinDailyBudget(Number(process.env.AI_DAILY_LIMIT) || 100)) return fail('Jatah AI hari ini sudah habis. Coba lagi besok.', 429)
+  if (!withinDailyBudget(Number(process.env.CIRCUIT_DAILY_LIMIT) || 30, 'circuit')) return fail('Jatah rangkaian hari ini sudah habis. Coba lagi besok.', 429)
   clean()
   const id = randomUUID(), dir = path.join(root, id); mkdirSync(dir)
   jobs.set(id, { state: 'busy', step: 'design', attempt: 1 })

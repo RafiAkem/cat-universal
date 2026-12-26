@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { drawSchematic, readBack } from '../engine/draw.mjs'
 import { checkRules, circuitSchema, isolated, standardize, tidy, type Circuit } from '../lib/circuit.ts'
 
 const all = JSON.parse(fs.readFileSync('eval/circuits.json', 'utf8')), get = (k: string): Circuit => circuitSchema.parse(structuredClone(all[k]))
@@ -42,3 +43,12 @@ test('two inputs are checked together', () => {
     expect: [at('high', 'high', 3, 15), at('high', 'low', 0, 0.1), at('low', 'high', 0, 0.1), at('low', 'low', 0, 0.1), at('low', 'high', 3, 15)] })
   assert.deepEqual(checkRules(c), []); assert.deepEqual(run('sim.mjs', c).checks.map((x: any) => x.pass), [true, true, true, true, false])
 })
+test('schematic drawing matches the circuit and is readable', () => {
+  for (const k of Object.keys(all)) {
+    const c = get(k), d: any = drawSchematic(c, 4)
+    assert.deepEqual(d.wrong, []); assert.equal(d.messy, 0, k + ' has overlapping text')
+    // Every routed wire matters: removing one must be noticed
+    for (const w of d.routed) assert.notDeepEqual(readBack(c, { ...d, wires: d.wires.filter((x: unknown) => x !== w) }), [])
+  }
+})
+test('Kenwood CAT interface keeps the serial polarity', () => { const r = run('sim.mjs', get('kenwood')); assert.deepEqual(r.limits, []); assert.equal(r.checks.length, 8); assert.ok(r.checks.every((x: any) => x.pass)); assert.equal(isolated(get('kenwood')), true) })
