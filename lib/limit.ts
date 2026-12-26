@@ -17,7 +17,9 @@ export function withinDailyBudget(max: number) {
 export async function readJson(req: Request, maxBytes: number): Promise<any> {
   const reader = req.body?.getReader(); if (!reader) return null
   const parts: Uint8Array[] = []; let n = 0
-  for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > maxBytes) { await reader.cancel(); return null } parts.push(value) }
+  for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > 2 * maxBytes + 1_000_000) { await reader.cancel(); return null } if (n <= maxBytes) parts.push(value); else parts.length = 0 }
+  // Read a slightly oversized body to the end: cancelling it resets the connection the client reuses next
+  if (n > maxBytes) return null
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { return null }
 }
 export const fail = (error: string, status: number) => Response.json({ error }, { status })
