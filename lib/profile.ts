@@ -6,7 +6,7 @@ export const roles = ['ground', 'data_from_radio', 'data_to_radio', 'data_bidire
 export type Role = (typeof roles)[number]
 export type Pin = { pin: number; label: string; role: Role; direction_stated: boolean; quote: string }
 export type Extracted = {
-  radio: string; plug: string; pins: Pin[]
+  radio: string; plug: string; pins: Pin[]; pin_numbers_printed: boolean; socket_purpose: 'control' | 'audio' | 'unknown'
   level: 'ttl_5v' | 'ttl_3v3' | 'rs232' | 'usb' | 'unknown'; level_quote: string
   logic: 'normal' | 'inverted' | 'unknown'; logic_quote: string
   wiring: 'two_wire' | 'one_wire' | 'unknown'
@@ -30,19 +30,26 @@ export function evaluate(x: Extracted, source: string | null): Result {
   const of = (r: Role) => x.pins.filter((p) => p.role === r)
   const one = (r: Role) => { const p = of(r); if (p.length > 1) problems.push(`Ada lebih dari satu pin untuk ${roleName[r]}.`); return p[0] }
 
+  if (x.socket_purpose === 'audio') problems.push('Ini soket audio atau packet, bukan soket CAT. Cari bagian CAT, ACC, COM, atau REMOTE.')
+  else if (x.socket_purpose === 'unknown') problems.push('Belum jelas apakah soket ini untuk kontrol komputer.')
+  if (!x.pin_numbers_printed) problems.push('Nomor pin tidak tercetak di manual ini. Cari tabel atau gambar yang menulis nomor pinnya.')
+  // Without printed numbers every pin below would be a guess
+  if (!x.pin_numbers_printed) return { ok: false, radio: null, oneWire: false, inverted: false, facts, problems, warnings }
   if (x.level === 'usb') problems.push('Radio ini memakai USB. Pakai kabel USB langsung, papan ini tidak diperlukan.')
   else if (x.level === 'rs232') problems.push('Port radio ini RS-232. Pakai kabel USB ke RS-232, jangan disambungkan ke papan ini.')
   else if (x.level === 'ttl_3v3') problems.push('Radio ini memakai logika 3,3 V. Papan V1 baru diuji untuk 5 V.')
   else if (x.level === 'unknown') problems.push('Tegangan data tidak disebutkan. Cari tulisan TTL, 5 V, atau RS-232 di manual.')
-  if (x.wiring === 'unknown') problems.push('Belum jelas apakah data memakai satu atau dua kabel.')
+  // The pins themselves settle the wire count when the manual does not spell it out
+  const wiring = x.wiring !== 'unknown' ? x.wiring : of('data_from_radio').length && of('data_to_radio').length && !of('data_bidirectional').length ? 'two_wire' : of('data_bidirectional').length && !of('data_from_radio').length && !of('data_to_radio').length ? 'one_wire' : 'unknown'
+  if (wiring === 'unknown') problems.push('Belum jelas apakah data memakai satu atau dua kabel.')
   if (x.logic === 'unknown') problems.push('Logika data tidak disebutkan. Cari tulisan negative logic, inverted, atau kondisi idle.')
   if (new Set(x.pins.map((p) => p.pin)).size !== x.pins.length) problems.push('Ada nomor pin yang muncul dua kali.')
 
-  const oneWire = x.wiring === 'one_wire', inverted = x.logic === 'inverted'
+  const oneWire = wiring === 'one_wire', inverted = x.logic === 'inverted'
   const gnd = of('ground')[0], out = one('data_from_radio'), into = one('data_to_radio'), bus = one('data_bidirectional'), ptt = one('ptt_input'), cts = one('handshake_to_radio'), rts = one('handshake_from_radio')
   if (!gnd) problems.push('Pin ground belum ditemukan.')
   if (oneWire) { if (!bus) problems.push('Pin data dua arah belum ditemukan.'); if (out || into) problems.push('Info kabel data bertentangan: satu kabel, tetapi ada pin data terpisah.') }
-  else if (x.wiring === 'two_wire') { if (!out) problems.push('Pin data keluar dari radio belum ditemukan.'); if (!into) problems.push('Pin data masuk ke radio belum ditemukan.'); if (bus) problems.push('Info kabel data bertentangan: dua kabel, tetapi ada pin dua arah.') }
+  else if (wiring === 'two_wire') { if (!out) problems.push('Pin data keluar dari radio belum ditemukan.'); if (!into) problems.push('Pin data masuk ke radio belum ditemukan.'); if (bus) problems.push('Info kabel data bertentangan: dua kabel, tetapi ada pin dua arah.') }
   if (oneWire && inverted) problems.push('Bus satu kabel dengan logika terbalik belum pernah diuji di papan ini.')
 
   const link = cts && rts

@@ -39,7 +39,9 @@ The built-in profiles work without an API key. For the manual reader, copy `.env
 
 The AI only extracts facts with quotes from the manual (`lib/ai.ts`). Ordinary code picks the wiring and jumpers (`lib/profile.ts`) and stops when something is unknown, contradictory or above 5 V. The user then compares each quote with the manual. Quotes from photos cannot be checked by code.
 
-Accuracy with a real model has not been measured yet. `npm run eval` runs the 8 cases in `eval/`.
+Measured on 26 December 2026 with `gpt-5.6-luna`: 26 of 26 text runs (13 cases, twice) and 13 of 13 photo runs passed. These are short excerpts written for this test, and the photos are clean renders. Two real manuals were also tried: the Japanese Kenwood TS-450/690 control manual gave the right setup, and the Yaesu FT-817 pinout page was refused because it prints no pin numbers. Blurry phone photos have not been measured.
+
+`npm run eval -- 2` repeats the text cases, and `npm run eval -- 1 photo` sends them as images.
 
 ## Development
 
