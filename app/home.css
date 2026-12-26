@@ -1,1 +1,132 @@
-/* The radio page: jumpers, simulation, assembling the board and the manual reader */
+/* The radio page: steps, jumpers, simulation, manual reader and assembling the board */
+@media(min-width:861px){
+  /* The board stays in view while the steps beside it are followed */
+  .work{overflow:clip}
+  .stage{position:sticky;top:0;align-self:start;grid-template-rows:clamp(360px,58vh,560px) auto}
+}
+.radios .step{align-items:center}
+.for{margin-bottom:20px;font-size:1.1875rem}
+.plug{margin:14px 0 12px}
+.show{font-weight:600;color:var(--ac)}
+.jumper{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.jumper h3{margin:0}
+.jumper>small,.jumper>div{grid-column:1/-1}
+.jumper>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.jumper>div button{min-height:3.75rem}
+.jumper>div small{color:var(--ok);font-size:1rem;font-weight:500;line-height:1.25}
+.jumper button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+.jumper button[aria-pressed=true] small{color:#d5e9df}
+/* Check, cross and dots, so the outcome does not depend on colour */
+.result{position:relative;margin-top:20px;padding:16px 18px 16px calc(1.75rem + 30px);border:1px solid;border-radius:var(--r-s)}
+.result>b{display:block;font-size:1.1875rem;line-height:1.35}
+.result p{margin:4px 0 0}
+.result button{margin-top:12px}
+.result::before,.sign::before{display:inline-grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:50%;background:currentColor;content:'';flex:none}
+.result::before{position:absolute;left:18px;top:15px}
+.result::after,.sign::after{position:absolute;color:#fff;font:700 1.0625rem/1.75rem var(--font);width:1.75rem;text-align:center}
+.result::after{left:18px;top:15px}
+.result.good{border-color:#a9cdb9;background:#eef7f1}
+.result.good>b,.result.good::before{color:var(--ok)}
+.result.good::after,.ok.sign::after{content:'✓'}
+.result.bad{border-color:#e5b3ae;background:#fdf1f0;color:var(--ink);font-weight:400}
+.result.bad>b,.result.bad::before{color:var(--bad)}
+.result.bad::after,.bad.sign::after{content:'✕'}
+.result.wait{border-color:#dcae55;background:#fff7e3}
+.result.wait::before{color:#6b4300}
+.result.wait::after{content:'!'}
+.sign{position:relative;display:flex;align-items:center;gap:10px;font-size:1.1875rem}
+.sign::after{left:0;top:auto}
+.serial{margin:0 0 20px}
+.serial>div{display:grid;grid-template-columns:8rem 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.serial dt{color:var(--mut)}
+.serial dd{margin:0;font-size:1.375rem;font-weight:700;line-height:1.3}
+.serial small{font-weight:400}
+.print{width:100%}
+
+.heard{display:grid;grid-template-columns:1fr 1fr}
+.heard>div{padding:20px;min-width:0}
+.heard>div+div{border-left:1px solid var(--line)}
+.heard h3{color:var(--mut);font-weight:600}
+.heard p{margin:0}
+.heard .mut{margin:4px 0 10px}
+.mono{font:600 1.0625rem/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;min-height:3.2rem}
+.status{width:14.5rem;font-weight:600}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+.facts h2{font-size:1.25rem}
+.facts p:last-child{margin:0}
+
+.assemble .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0 16px}
+.assemble .care{margin:0;padding:24px}
+.assemble .care>b{margin-bottom:12px}
+.assemble .pair h3{margin-bottom:14px;font-size:1.1875rem}
+.assemble .files{margin:0}
+.terms{margin:0}
+.terms>div{display:grid;grid-template-columns:9rem 1fr;gap:4px 16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.terms>div:last-child{border:0}
+.terms dt{font-weight:700}
+.terms dd{margin:0}
+
+.reader{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.reader form{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.reader form>label:not(.pickfile),.reader form>b{margin-top:8px;font-weight:600}
+.reader form .primary{min-height:3.5rem;margin-top:12px;padding:6px 28px;font-size:1.1875rem}
+.reader textarea{width:100%;padding:12px 14px;border:1px solid var(--edge);border-radius:var(--r-s);font-size:1.125rem;line-height:1.5;color:var(--ink);resize:vertical}
+.reader input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.pickfile{display:inline-flex;align-items:center;min-height:3.25rem;padding:6px 18px;border:1px solid var(--ac);border-radius:var(--r-s);color:var(--ac);font-weight:600;cursor:pointer}
+.pickfile:hover{background:var(--tint)}
+input:focus-visible+.pickfile{outline:3px solid #1d5fd1;outline-offset:2px}
+.photos{list-style:none;width:100%;margin:0;padding:0}
+.photos li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.photos span{min-width:0;overflow-wrap:anywhere}
+.found{min-width:0;outline:0}
+.found ul,.how ol{padding-left:22px}
+.how{align-self:start;padding:24px;border-radius:var(--r-s);background:var(--brand-soft)}
+.how h2{font-size:1.25rem}
+.how ol{margin:0}
+.how li+li{margin-top:8px}
+.fact{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.fact input{width:1.75rem;height:1.75rem;margin:0;flex:none;accent-color:var(--brand)}
+.fact q{display:block;color:var(--mut);font-size:1.0625rem;overflow-wrap:anywhere}
+.finish{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:20px}
+
+@media(max-width:860px){
+  .facts,.reader,.assemble .pair{grid-template-columns:minmax(0,1fr)}
+  .reader{gap:24px}
+}
+@media(max-width:560px){
+  .heard{grid-template-columns:minmax(0,1fr)}
+  .heard>div{padding:16px}
+  .heard>div+div{border:0;border-top:1px solid var(--line)}
+  .mono{min-height:0}
+  .bar{flex-wrap:wrap;gap:4px 16px;padding:12px 16px}
+  .status{width:100%}
+  .assemble .care,.how{padding:18px 16px}
+  .terms>div,.serial>div{grid-template-columns:minmax(0,1fr);gap:2px}
+  .fold>div{padding:16px}
+}
+
+/* One page with the wiring, to keep beside the radio */
+@media print{
+  html,html[data-text]{font-size:12.5px}
+  body{background:#fff}
+  .pins i{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .result::after{color:inherit!important}
+  .site{display:none}
+  .home>header,.home :is(.radios,.stage,.assemble,section,.show,.print,.result button){display:none!important}
+  .home,.home .setup{padding:0}
+  .home .work{display:block;border:0;box-shadow:none}
+  .home .setup{border:0}
+  .jumper>div{display:block}
+  .jumper>div button[aria-pressed=false],.jumper>div button small{display:none}
+  .jumper>div button[aria-pressed=true]{min-height:0;padding:0;border:0;background:none;color:#000;font-size:1.125rem}
+  .jumper{grid-template-columns:1fr auto;padding:6px 0;break-inside:avoid}
+  .jumper>small{display:none}
+  .home th,.home td,.home .serial>div{padding-block:5px}
+  .home .setup .step:not(:first-child){margin-top:16px}
+  .home :is(.care,.result){margin-block:12px;padding-block:8px}
+  .home .result::before,.home .result::after{top:7px}
+  .jumper>div{grid-column:2;grid-row:1;margin:0}
+  .home .step>i{border:1px solid #000;background:#fff;color:#000}
+  .home :is(.care,.result){background:#fff;break-inside:avoid}
+  .home :is(table,.serial){break-inside:avoid}
+}

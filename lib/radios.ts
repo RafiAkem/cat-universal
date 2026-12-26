@@ -45,6 +45,10 @@ export const radios: Radio[] = [
   },
 ]
 export const jumperInfo = [
-  { name: 'JP1', label: 'Logika kirim', options: ['N', 'I'] }, { name: 'JP2', label: 'Logika terima', options: ['N', 'I'] },
-  { name: 'JP3', label: 'Satu kabel', options: ['Lepas', 'Pasang'] }, { name: 'JP4', label: 'Pull-up 5 V', options: ['Lepas', 'Pasang'] },
+  { name: 'JP1', label: 'Data ke radio', help: 'Sebagian radio membaca data secara terbalik.', options: [['N', 'normal'], ['I', 'terbalik']] },
+  { name: 'JP2', label: 'Data dari radio', help: 'Sebagian radio mengirim data secara terbalik.', options: [['N', 'normal'], ['I', 'terbalik']] },
+  { name: 'JP3', label: 'Satu kabel data', help: 'Dipasang hanya untuk radio dengan satu jalur data, seperti Icom CI-V.', options: [['Lepas', ''], ['Pasang', '']] },
+  { name: 'JP4', label: 'Pull-up 5\u00a0V', help: 'Menahan jalur data ke radio di 5 V. Lepas untuk radio 3,3 V.', options: [['Lepas', ''], ['Pasang', '']] },
 ]
+/** Spells out a serial format such as 8N2 the way radio menus show it. */
+export const spellFormat = (f: string) => { const m = f.match(/^([5-9])([NEO])([12])$/); return m && `${m[1]} bit data, parity ${{ N: 'none', E: 'even', O: 'odd' }[m[2]]}, ${m[3]} stop bit` }

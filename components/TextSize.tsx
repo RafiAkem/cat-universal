@@ -5,6 +5,17 @@ const sizes = [['', 'Tulisan biasa'], ['big', 'Tulisan besar'], ['huge', 'Tulisa
 /** Runs before the first paint, so the page does not jump from small to large text. */
 export const textSizeScript = `try{var s=localStorage.getItem('cat-text');if(s==='big'||s==='huge')document.documentElement.dataset.text=s}catch(e){}`
 
+/** Text size relative to the normal 16 px, for drawings that cannot use rem. */
+export function useTextScale() {
+  const [scale, setScale] = useState(1)
+  useEffect(() => {
+    const read = () => setScale(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16)
+    const o = new MutationObserver(read); o.observe(document.documentElement, { attributeFilter: ['data-text'] }); read()
+    return () => o.disconnect()
+  }, [])
+  return scale
+}
+
 /** Three text sizes, remembered in this browser. */
 export default function TextSize() {
   const [size, setSize] = useState('')
