@@ -1,13 +1,18 @@
-// Browser checks against the static build in out/.
+// Browser checks against the production build with a fake AI server.
 import http from 'http'
 import fs from 'fs'
-import path from 'path'
 import assert from 'assert'
+import {spawn} from 'child_process'
 import {createRequire} from 'module'
 const {chromium}=createRequire(process.env.PLAYWRIGHT_FROM??'/home/akem/projects/pcb-ai-demo/')('playwright')
-const type={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png'}
-const srv=http.createServer((q,s)=>{let f=path.join('out',decodeURIComponent(q.url.split('?')[0]));if(f.endsWith('/')||f==='out')f=path.join(f,'index.html');fs.readFile(f,(e,b)=>{s.writeHead(e?404:200,{'content-type':type[path.extname(f)]??'application/octet-stream'});s.end(b)})}).listen(0)
-const base=`http://localhost:${srv.address().port}/`
+// Fake AI: replies are queued per test, requests are recorded
+const queue=[],seen=[]
+const ai=http.createServer((q,s)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{seen.push({auth:q.headers.authorization,body:JSON.parse(b)});const r=queue.shift()??{status:500};s.writeHead(r.status??200,{'content-type':'application/json'});s.end(JSON.stringify({choices:[{message:{content:r.content}}]}))})}).listen(0,'127.0.0.1')
+await new Promise(r=>ai.once('listening',r))
+const port=4300+Math.floor(Math.random()*500),base=`http://127.0.0.1:${port}/`
+const app=spawn('node',['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{env:{...process.env,AI_API_KEY:'test-key',AI_BASE_URL:`http://127.0.0.1:${ai.address().port}`,AI_MODEL:'fake'},stdio:['ignore','ignore','inherit']})
+process.on('exit',()=>app.kill())
+for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
 const exe=process.env.CHROME??process.env.HOME+'/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell'
 const b=await chromium.launch({executablePath:exe,args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}),errors=[]
 const open=async(w,h,q='')=>{const p=await b.newPage({viewport:{width:w,height:h}});p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>m.type()==='error'&&errors.push(m.text()));p.on('response',r=>r.status()>=400&&errors.push(r.status()+' '+r.url()));await p.goto(base+q);await p.waitForSelector('[data-testid=cmd]');await p.waitForSelector('.canvas canvas');return p}
@@ -26,4 +31,27 @@ for(const f of await p.locator('.files a').evaluateAll(a=>a.map(x=>x.href))){con
 await p.goto(base+'?radio=yaesu8');await p.waitForFunction(()=>document.querySelector('[data-testid=radio]')?.textContent==='00 00 00 00 03');console.log('ok shared link')
 await p.waitForTimeout(500);await p.screenshot({path:'.shots/desk.png',fullPage:true})
 const m=await open(390,844,'?radio=yaesu6');await m.waitForTimeout(500);assert.equal(await m.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,'mobile overflow');await m.screenshot({path:'.shots/phone.png',fullPage:true});console.log('ok mobile')
-assert.deepEqual(errors,[]);console.log('all passed');await b.close();srv.close()
+// Manual reader
+const manual='ACC connector. TTL level. Negative logic. 9600 bps, 8N2.\nPin 1 GND ground.\nPin 2 TXD output to the computer.\nPin 3 RXD input from the computer.\nPin 4 PTT, ground to transmit.'
+const pin=(n,role,label,quote)=>({pin:n,role,label,direction_stated:true,quote})
+const good={radio:'Radio Uji',plug:'DIN 6 pin',pins:[pin(1,'ground','GND','Pin 1 GND ground'),pin(2,'data_from_radio','TXD','Pin 2 TXD output to the computer'),pin(3,'data_to_radio','RXD','Pin 3 RXD input from the computer'),pin(4,'ptt_input','PTT','Pin 4 PTT, ground to transmit')],level:'ttl_5v',level_quote:'TTL level',logic:'inverted',logic_quote:'Negative logic',wiring:'two_wire',baud:9600,baud_quote:'9600 bps',format:'8N2'}
+const reply=x=>({content:'```json\n'+JSON.stringify(x)+'\n```'})
+const a=await open(1280,900);const other=()=>a.locator('.radios label',{hasText:'Radio lain'}).click(),ask=async x=>{await a.fill('#manual',x);await a.getByRole('button',{name:'Baca manual'}).click()}
+await other();await ask('Interface untuk Yaesu FT-857, ada PTT');await a.waitForFunction(()=>document.querySelector('[data-testid=radio]')?.textContent==='00 00 00 00 03');assert.equal(seen.length,0);console.log('ok built-in match without AI')
+await other();await ask('Alinco DX-SR8');await a.locator('.reader [role=alert]').waitFor();assert.match(await a.locator('.reader [role=alert]').textContent(),/belum ada di daftar/);assert.equal(seen.length,0);console.log('ok unknown model asks for manual')
+queue.push({content:'sorry'},reply(good));await ask(manual);await a.getByTestId('found').waitFor()
+assert.equal(seen.length,2);assert.equal(seen[0].auth,'Bearer test-key');assert(await a.getByRole('button',{name:'Centang semua dulu'}).isDisabled())
+await a.screenshot({path:'.shots/reader.png',fullPage:false})
+for(const c of await a.locator('.fact input').all())await c.check()
+await a.getByRole('button',{name:'Pakai setting ini'}).click();await a.waitForSelector('[data-testid=cmd]',{timeout:20000});assert.deepEqual(await read(a),['55 00 A3 0F 03','Perintah terbaca','01 40 74 00 C1','Jawaban terbaca'])
+assert.deepEqual(await a.locator('.pins tbody tr').evaluateAll(r=>r.map(x=>x.innerText.split('\t').slice(0,2).map(y=>y.trim()).join('='))),['GND=Pin 1','DATA OUT=Pin 2','DATA IN=Pin 3','PTT=Pin 4']);console.log('ok manual to live simulation, after one bad reply')
+await a.waitForTimeout(400);await a.screenshot({path:'.shots/custom.png'})
+await a.locator('[aria-label^=JP2] button[aria-pressed=false]').click();await a.waitForFunction(()=>document.querySelector('[data-testid=reply]')?.textContent==='Jawaban tidak terbaca',null,{timeout:20000});console.log('ok wrong jumper fails live')
+await other();queue.push(reply({...good,logic_quote:'Data lines are inverted'}));await ask(manual);await a.getByText('Belum bisa dipakai').waitFor();assert.equal(await a.locator('.fact input').count(),0);assert.equal(await a.getByRole('button',{name:'Pakai setting ini'}).count(),0);console.log('ok invented quote is blocked')
+await a.setInputFiles('#photo','.shots/icom.png');await a.fill('#manual','');queue.push(reply(good));await a.getByRole('button',{name:'Baca manual'}).click();await a.getByText('Cocokkan dengan manual').waitFor();assert.match(seen.at(-1).body.messages[1].content[1].image_url.url,/^data:image\/jpeg;base64,/);console.log('ok photo upload')
+const post=(u,b)=>fetch(base+'api/'+u,{method:'POST',body:typeof b==='string'?b:JSON.stringify(b)}).then(r=>r.status)
+assert.equal(await post('simulate',{baud:9600,inverted:true,oneWire:false,jumpers:[1,1,0,'1;x']}),400);assert.equal(await post('simulate',{baud:1,inverted:true,oneWire:false,jumpers:[1,1,0,1]}),400);assert.equal(await post('profile','{'),400);assert.equal(await post('profile',{text:'x'.repeat(30001)}),400);assert.equal(await post('profile',{images:['http://169.254.169.254/']}),400);assert.equal(await post('profile','x'.repeat(9_100_000)),400);console.log('ok bad input rejected')
+queue.push({status:402});assert.equal(await post('profile',{text:manual}),502);let last=0;for(let i=0;i<12;i++){queue.push(reply(good));last=await post('profile',{text:manual})}assert.equal(last,429);console.log('ok upstream error and rate limit')
+const am=await open(390,844);await am.locator('.radios label',{hasText:'Radio lain'}).click();assert.equal(await am.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);await am.screenshot({path:'.shots/reader-phone.png',fullPage:true})
+// The 422 and 4xx probes above log expected network errors
+assert.deepEqual(errors.filter(e=>!/422/.test(e)),[]);console.log('all passed');await b.close();ai.close();app.kill()
