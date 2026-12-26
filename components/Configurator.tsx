@@ -45,7 +45,7 @@ export default function Configurator({ bom }: { bom: Item[] }) {
         : { kind: 'good', title: 'Pengaturan ini cocok', text: [`Di simulasi, komputer dan ${radio.name} saling terbaca.`] }
   return (
     <>
-      <fieldset className="radios"><legend><span className="step"><i>1</i>Pilih radio</span></legend><div className="choices">{radios.map((r) => <label key={r.id}><input type="radio" name="radio" checked={!reading && r.id === id} onChange={() => pick(r.id)} /><span><b>{r.name}</b><small>{r.models.split(', ').map((m, i) => <Fragment key={m}>{!!i && ', '}<span className="whole">{m}</span></Fragment>)}</small></span></label>)}
+      <fieldset className="radios"><legend><span className="step"><i>1</i>Pilih radio</span></legend><div className="choices">{radios.map((r) => <label key={r.id}><input type="radio" name="radio" checked={!reading && r.id === id} onChange={() => pick(r.id)} /><span><b>{r.name}</b><small>{r.models.split(', ').map((m, i) => <Fragment key={m}>{!!i && ', '}{m.includes(' ') ? m : <span className="whole">{m}</span>}</Fragment>)}</small></span></label>)}
         {custom?.radio && <label><input type="radio" name="radio" checked={!reading && id === 'custom'} onChange={() => use(custom)} /><span><b>{custom.radio.name}</b><small>Dari manual</small></span></label>}
         <label><input type="radio" name="radio" checked={reading} onChange={() => setReading(true)} /><span><b>Radio lain</b><small>Dibaca dari buku manual</small></span></label></div></fieldset>
       <div hidden={!reading}><ManualReader onBuiltIn={pick} onUse={use} /></div>
