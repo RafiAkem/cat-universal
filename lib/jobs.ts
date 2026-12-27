@@ -7,7 +7,9 @@ import type { Tracker } from './progress'
 /** "files" is the folder of the current downloads inside the circuit's own folder. "unsaved" means the disk refused it. */
 export type Job = { state: 'busy'; text: string; track: Tracker } | { state: 'done'; text: string; result: Design; files?: string; unsaved?: boolean } | { state: 'failed'; error: string; text: string; refused: boolean }
 export const root = path.resolve(/* turbopackIgnore: true */ process.env.CIRCUIT_DATA_DIR || '.data/circuits')
-export const KEEP_DAYS = 30
+/** How long finished circuits are kept. 0 keeps them for good. Failed ones always go after 30 days. */
+const days = Number(process.env.CIRCUIT_KEEP_DAYS || 30)
+export const KEEP_DAYS = Number.isFinite(days) && days >= 0 ? days : 30
 // Route files are bundled separately, so share one map through the process
 const g = globalThis as unknown as { circuitJobs?: Map<string, Job> }
 export const jobs = (g.circuitJobs ??= new Map())
@@ -32,7 +34,7 @@ export type Listed = { id: string; title: string; at: number; busy: boolean }
 // Files are read once and again only after they change
 const seen = new Map<string, { mtime: number; item: Listed | null }>()
 /** Circuits of everyone on this server, newest first. Failed ones are left out. */
-export function listJobs(max = 100): Listed[] {
+export function listJobs(max = 1000): Listed[] {
   const out: Listed[] = []
   let names: string[] = []; try { names = readdirSync(/* turbopackIgnore: true */ root).filter(isId) } catch { /* nothing saved yet */ }
   for (const id of names) {

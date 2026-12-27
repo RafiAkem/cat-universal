@@ -58,7 +58,7 @@ Two real manuals were also tried with both models. The Japanese Kenwood TS-450/6
 
 Most users are older, so these rules hold on every page:
 
-- Three text sizes in the top bar, remembered in the browser. Sizes in the CSS are in rem, and drawings on a canvas use `useTextScale()` from `components/TextSize.tsx`. Check new pages at 390 px wide with the largest text.
+- Three text sizes in the top bar, remembered in the browser. Sizes in the CSS are in rem, and graphs on a canvas use `useTextScale()` from `components/TextSize.tsx`. The labels on the 3D board keep one size, so the parts list beside it names every part. Check new pages at 390 px wide with the largest text.
 - Controls are at least 48 px high. Anything that can be dragged can also be done with buttons.
 - A result is never shown by colour alone.
 - Warnings come before the step they are about, and rarely needed parts are folded away with `.fold`.
@@ -110,10 +110,18 @@ Moving parts never changes the circuit, so the simulation result stays the same.
 
 ### Saved circuits
 
-Each circuit is kept for 30 days in `CIRCUIT_DATA_DIR` (default `.data/circuits`), so it survives a refresh and a restart. Use a folder that survives a redeploy. The browser remembers its own list of circuits. With `CIRCUIT_SHARED_LIST=1` the list comes from the server and shows everyone's circuits, so use it only behind a login. Anyone who has the address of a circuit can open and change it.
+Each circuit is kept for `CIRCUIT_KEEP_DAYS` (default 30, 0 keeps finished ones for good) in `CIRCUIT_DATA_DIR` (default `.data/circuits`), so it survives a refresh and a restart. Use a folder that survives a redeploy. The browser remembers its own list of circuits. With `CIRCUIT_SHARED_LIST=1` the list comes from the server and shows everyone's circuits, so use it only behind a login. Anyone who has the address of a circuit can open and change it.
 
 Parts, up to 30 per board at 3 to 12 V DC: resistor, capacitor, trimmer (3296W), LED, diodes 1N4148, 1N5819, 1N4007 and BZX55C zeners, transistors BC547B and BC557B, MOSFET 2N7000, NE555, LM358, regulator 78L05, optocouplers CNY17-4 and 6N137, a 6 x 6 mm push button, the FT232RL USB serial chip, pin headers, a USB-B socket and a DB9 socket. The FT232RL is the only surface part (SSOP-28, 0.65 mm pitch); boards with it use 0.3 mm copper. Only its serial side and power are simulated, not USB. The DB9, USB-B and SSOP-28 footprints follow the [KiCad library](https://gitlab.com/kicad/libraries/kicad-footprints) (CC BY-SA 4.0 with its design exception). The AI also writes the expectations it is tested against, so read them before trusting a result. Simulation models are typical ones, and no generated board has been built yet.
 
 To add a part: `lib/circuit.ts` (pins, rules, `caseOf`), `engine/sim.mjs` (model, limits, tolerance), `engine/symbols.mjs`, the footprint in `engine/place.mjs` and `engine/build.mjs` when the case is new, `components/CircuitBoard.tsx`, `lib/explain.ts`, the catalogue in `lib/designer.ts`, and a circuit in `eval/circuits.json`. A test fails when a part has no test circuit.
 
 `engine/` has its own dependencies: run `npm ci --prefix engine`. It needs about 450 MB of memory, so the server makes one design at a time. `CIRCUIT_AI_*` in `.env.example` selects a separate model for this page. `npm run eval:circuits` tests live requests with the AI.
+
+## Deploying
+
+A push to `main` runs `.github/workflows/deploy.yml`: types, build, unit tests and browser tests. When all pass, the build is published as a GitHub release. The server looks for a new one every minute (`deploy/pull.sh`), so GitHub holds no key to the server.
+
+The server tries the new build beside the running one, waits while someone is making a circuit, then swaps. If the new version does not answer, the old one is put back and the run on GitHub turns red. `/version` shows the running commit. Settings stay in `.env.local` on the server and are never part of a build.
+
+`deploy/backup.sh` keeps 30 nightly copies of the circuits.

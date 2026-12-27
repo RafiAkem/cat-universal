@@ -39,6 +39,6 @@ test('every suggested change passes the rules', () => {
 })
 test('suggestions stay fast on the largest boards', () => {
   const c: Circuit = { ...get('blinker'), parts: Array.from({ length: 30 }, (_, i) => ({ ref: 'R' + (i + 1), type: 'resistor', value: 1000, purpose: 'x' }) as any), nets: Array.from({ length: 29 }, (_, i) => ({ name: 'N' + i, pins: [`R${i + 1}.2`, `R${i + 2}.1`] })) }
-  const l: Layout = { w: 140, h: 140, parts: c.parts.map((p, i) => ({ ref: p.ref, x: (i % 5) * 4, y: 0, r: 0 })) }, t = Date.now(), o = suggest(c, null, l, null)
-  assert.ok(o.length); assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`)
+  const l: Layout = { w: 140, h: 140, parts: c.parts.map((p, i) => ({ ref: p.ref, x: (i % 5) * 4, y: 0, r: 0 })) }, t = process.cpuUsage(), o = suggest(c, null, l, null), used = process.cpuUsage(t), ms = Math.round((used.user + used.system) / 1000)
+  assert.ok(o.length); assert.ok(ms < 3000, `${ms} ms of CPU`) // CPU time, so a busy machine does not fail it
 })

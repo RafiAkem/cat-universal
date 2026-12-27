@@ -57,7 +57,7 @@
 
 .assemble .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0 16px}
 .assemble .care{margin:0;padding:24px}
-.assemble .care>b{margin-bottom:12px}
+.assemble .care>:is(b,h3){margin-bottom:12px}
 .assemble .pair h3{margin-bottom:14px;font-size:1.1875rem}
 .assemble .files{margin:0}
 .terms{margin:0}

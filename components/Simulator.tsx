@@ -23,7 +23,9 @@ export default function Simulator({ run, radio, onLeds }: { run: Run; radio: Rad
   }, [playing, run])
   const tx = at('txd') > 2.5, rx = at('rxd') < 2.5, ptt = hasPtt && at('ptt') < 1
   useEffect(() => { onLeds([tx, rx, ptt]) }, [tx, rx, ptt, onLeds])
-  useEffect(() => { const c = cv.current!, o = new ResizeObserver(() => setWidth(c.clientWidth)); o.observe(c); return () => o.disconnect() }, [])
+  // Drawn text does not change by itself when the typeface arrives late
+  const [ready, setReady] = useState(false)
+  useEffect(() => { const c = cv.current!, o = new ResizeObserver(() => setWidth(c.clientWidth)); o.observe(c); document.fonts.ready.then(() => setReady(true)); return () => o.disconnect() }, [])
   const rows = [['TXD komputer', 'txd'], ['DATA IN radio', 'din'], ['DATA OUT radio', 'dout'], ['RXD komputer', 'rxd'], ...(hasPtt ? [['PTT', 'ptt']] : [])]
   useEffect(() => {
     const c = cv.current!; if (!width) return
@@ -36,7 +38,7 @@ export default function Simulator({ run, radio, onLeds }: { run: Run; radio: Rad
       for (const [col, n] of [['#a9b6b0', s.length], ['#94501d', Math.floor((t / run.end) * s.length)]] as const) { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); for (let j = 0; j < n; j++) g[j ? 'lineTo' : 'moveTo'](x0 + (j / s.length) * w, y(s[j])); g.stroke() }
     })
     g.strokeStyle = '#13211c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0 + (t / run.end) * w, 0); g.lineTo(x0 + (t / run.end) * w, H); g.stroke()
-  }, [t, run, width, hasPtt, em, row])
+  }, [t, run, width, hasPtt, em, row, ready])
   const show = (b: [number, number][]) => { const v = b.filter((x) => x[0] <= t).map((x) => x[1]); return v.length ? (radio.ascii ? v.map((c) => (c > 31 && c < 127 ? String.fromCharCode(c) : `[${c.toString(16).padStart(2, '0')}]`)).join('') : v.map((c) => c.toString(16).padStart(2, '0').toUpperCase()).join(' ')) : '-' }
   const [t1, t2, t3] = run.t, status = t >= run.end ? 'Selesai' : t < t1 ? 'Siaga' : t < t2 ? 'Komputer mengirim perintah' : t < t3 ? 'Radio mengirim jawaban' : hasPtt ? 'Menguji PTT' : 'Selesai'
   return (

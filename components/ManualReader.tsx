@@ -32,14 +32,14 @@ export default function ManualReader({ onBuiltIn, onUse }: { onBuiltIn: (id: str
         <p>Foto atau salin halaman yang memuat daftar pin, tegangan, dan baud rate. Boleh salah satu saja.</p>
         <label htmlFor="manual">Tipe radio atau tulisan dari manual</label><textarea id="manual" rows={6} maxLength={30000} value={text} onChange={(e) => { setText(e.target.value); setError('') }} />
         <b>Foto halaman manual, maksimal 2</b>
-        <input id="photo" type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(e) => { add(e.target.files); e.target.value = '' }} />{files.length < 2 && <label className="pickfile" htmlFor="photo">{files.length ? 'Tambah foto lagi' : 'Pilih atau ambil foto'}</label>}
+        <input id="photo" type="file" aria-label="Foto halaman manual" disabled={files.length >= 2} accept="image/png,image/jpeg,image/webp" multiple onChange={(e) => { add(e.target.files); e.target.value = '' }} />{files.length < 2 && <label className="pickfile" htmlFor="photo">{files.length ? 'Tambah foto lagi' : 'Pilih atau ambil foto'}</label>}
         {files.length > 0 && <ul className="photos">{files.map((f, i) => <li key={f.name + i}><span>{f.name}</span><button type="button" aria-label={`Hapus foto ${f.name}`} onClick={() => { setFiles(files.filter((_, k) => k !== i)); setError('') }}>Hapus</button></li>)}</ul>}
         {error && <p className="bad" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Membaca...' : 'Baca manual'}</button>
         {busy ? <p role="status">Manual sedang dibaca. Tunggu dan jangan tutup halaman ini.</p> : <p className="mut">Tulisan dan foto dikirim ke layanan AI.</p>}
       </form>
-      {result ? <div className="found" data-testid="found" ref={found} tabIndex={-1}>
-        {result.problems.length > 0 && <div className="care"><b>Belum bisa dipakai</b><ul>{result.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>}
+      {result ? <div className="found" data-testid="found" role="region" aria-label="Hasil baca manual" ref={found} tabIndex={-1}>
+        {result.problems.length > 0 && <div className="care"><h2>Belum bisa dipakai</h2><ul>{result.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>}
         {result.facts.length > 0 && <><h2>{result.ok ? 'Cocokkan dengan manual' : 'Yang terbaca'}</h2>
           {result.ok && <p>AI bisa salah baca. Centang setiap baris yang sama dengan buku manual.</p>}
           {result.facts.map((f) => <label className="fact" key={f.key}>{result.ok && <input type="checkbox" checked={checked.has(f.key)} onChange={(e) => { const n = new Set(checked); if (e.target.checked) n.add(f.key); else n.delete(f.key); setChecked(n) }} />}<span><b>{f.title}: {f.value}</b><q>{f.quote || 'tanpa kutipan'}</q>{f.found === false && <small className="bad">Kutipan tidak ada di teks</small>}</span></label>)}</>}

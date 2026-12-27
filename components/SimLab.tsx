@@ -28,7 +28,7 @@ export default function SimLab({ id, base, circuit, sim, busy, error, changes, m
     setReal((now) => (now !== 'busy' ? now : r?.ok ? d : (d?.error ?? 'Tidak bisa terhubung ke server. Coba lagi.')))
   }
   // Back at the designed value means nothing was changed
-  const put = (kind: 'volts' | 'turn', name: string, v: number, designed: number) => { const { [name]: _, ...rest } = changes[kind]; onChange({ ...changes, [kind]: v === designed ? rest : { ...rest, [name]: v } }) }
+  const put = (kind: 'volts' | 'turn', name: string, v: number, designed: number) => { const { [name]: _, ...rest } = changes[kind]; onChange({ ...changes, [kind]: Math.abs(v - designed) < 0.005 ? rest : { ...rest, [name]: v } }) }
   const about = (name: string) => { const q = base.signals.find((x) => x.name === name); return q ? `Mati ${num(q.low)} V, nyala ${num(q.high)} V.` : base.parts.find((p) => p.ref === name)?.purpose }
   const save = async () => { setSaving('busy'); setSaving((await onSave()) ?? '') }
   return (

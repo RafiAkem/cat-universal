@@ -18,7 +18,7 @@ export default function Page() {
       <Configurator bom={bom} />
       <section className="assemble"><h2>Merakit papannya</h2><p className="mut">Untuk yang ingin mencetak PCB dan memasang komponennya sendiri.</p>
         <div className="pair">
-          <div className="care"><b>Sebelum dirakit</b><ul className="checks">
+          <div className="care"><h3>Sebelum dirakit</h3><ul className="checks">
             <li>Papan ini baru lolos simulasi, belum dirakit atau dicoba ke radio.</li>
             <li>Cocokkan pin dengan manual radio. Soket DIN mudah terbaca terbalik.</li>
             <li>Ukur tegangan PTT dan KEY. Rangkaian ini hanya untuk jalur positif bertegangan rendah.</li>
