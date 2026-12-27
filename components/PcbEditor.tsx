@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Help } from '../app/api/circuit/[id]/help/route'
 import type { Built } from '../lib/designer'
 import { describe, pinsOf, type Circuit } from '../lib/circuit'
-import { checkPlacement, fixedToEdge, holesOf, outline, padsAt, resize, SIZE, type Layout, type Spot } from '../lib/placement'
+import { checkPlacement, fixedToEdge, holesOf, outline, padsAt, padSize, resize, SIZE, type Layout, type Spot } from '../lib/placement'
 
 // WAIT gives a slow hand time for the next tap before routing starts. HOLD is longer than a slow tap, so one tap is always one step.
 const STEP = 0.635, WAIT = 1600, HOLD = 800, REPEAT = 250
@@ -101,10 +101,10 @@ export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt,
         <g className="copper">{!resized && [0, 1].map((top) => built.board.traces.map((t, i) => (t[4] === top && !loose.has(t[6]) ? <line key={top + '-' + i} className={top ? 'top' : 'under'} x1={t[0]} y1={-t[1]} x2={t[2]} y2={-t[3]} strokeWidth={t[5]} /> : null)))}
           {!resized && built.board.vias.map((v, i) => (loose.has(v[2]) ? null : <circle key={i} className="via" cx={v[0]} cy={-v[1]} r={0.45} />))}</g>
         {now.parts.map((s) => {
-          const p = part(s.ref), o = outline(p, s.r), pads = padsAt(p, s), size = Math.max(2.2, Math.min(3, o.h * 0.75, o.w / (s.ref.length * 0.62))), above = p.type === 'connector' && p.style !== 'db9'
+          const p = part(s.ref), o = outline(p, s.r), pads = padsAt(p, s), flat = padSize(p, s.r), size = Math.max(2.2, Math.min(3, o.h * 0.75, o.w / (s.ref.length * 0.62))), above = p.type === 'connector' && p.style !== 'db9'
           return <g key={s.ref} className={['item', s.ref === picked && 'picked', bad.has(s.ref) && 'clash'].filter(Boolean).join(' ')} data-ref={s.ref} tabIndex={0} role="button" aria-pressed={s.ref === picked} aria-label={`${s.ref}. Tombol panah untuk menggeser, R untuk memutar.`} onPointerDown={(e) => start(e, s)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={(e) => keys(e, s)}>
             <rect className="grab" x={s.x - o.w / 2 - 1} y={-s.y - o.h / 2 - 1} width={o.w + 2} height={o.h + 2} /><rect className="shape" x={s.x - o.w / 2} y={-s.y - o.h / 2} width={o.w} height={o.h} rx={0.6} />
-            {pads.map(([x, y], i) => (i ? <circle key={i} className="pad" cx={x} cy={-y} r={0.8} /> : <rect key={i} className="pad" x={x - 0.8} y={-y - 0.8} width={1.6} height={1.6} />))}
+            {pads.map(([x, y], i) => (flat ? <rect key={i} className="pad" x={x - flat.w / 2} y={-y - flat.h / 2} width={flat.w} height={flat.h} /> : i ? <circle key={i} className="pad" cx={x} cy={-y} r={0.8} /> : <rect key={i} className="pad" x={x - 0.8} y={-y - 0.8} width={1.6} height={1.6} />))}
             <text x={s.x} y={above ? -s.y - o.h / 2 - 0.7 : -s.y + size * 0.36} fontSize={size}>{s.ref}</text>
           </g>
         })}
@@ -138,7 +138,7 @@ export default function PcbEditor({ id, circuit, built, picked, onPick, onBuilt,
             <i aria-hidden="true">{{ good: '✓', bad: '✕', wait: '…' }[verdict]}</i>
             <div>{blocked ? <><b>Susunan ini belum bisa dipakai</b>{problems.slice(0, 4).map((p) => <span key={p.text}>{p.text}</span>)}{problems.length > 4 && <span>Dan {problems.length - 4} masalah lain.</span>}</>
               : route.state === 'failed' ? <><b>Susunan ini belum bisa dipakai</b><span>{route.text}</span>{route.nets.length > 0 && <span>Sambungan yang macet: {route.nets.join(', ')}. Beri ruang lebih di sekitarnya atau perbesar papan.</span>}<button type="button" onClick={() => setAgain((n) => n + 1)}>Coba lagi</button></>
-                : stale ? <><b>Posisinya aman</b><span>{dragging ? 'Lepaskan untuk membuat jalurnya.' : 'Membuat dan memeriksa jalur tembaga, sekitar 10 detik.'}</span></>
+                : stale ? <><b>Posisinya aman</b><span>{dragging ? 'Lepaskan untuk membuat jalurnya.' : `Membuat dan memeriksa jalur tembaga, sekitar ${circuit.parts.some((p) => p.type === 'ft232') ? 40 : 10} detik.`}</span></>
                   : <><b>Susunan ini lolos pemeriksaan</b><span>Semua sambungan tersambung dan tidak ada yang bersentuhan. Berkas unduhan sesuai susunan ini.</span></>}</div>
           </div>
           {canAsk && <div className="aid" data-testid="aid" aria-live="polite">

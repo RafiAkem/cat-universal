@@ -12,7 +12,7 @@ export type Check = Circuit['expect'][number] & { pass: boolean | null; low: num
 export type Sim = { end: number; limits: string[]; broken?: Broken[]; live?: Live; checks: Check[]; traces: { name: string; unit: 'V' | 'mA'; data: number[] }[] }
 /** Each trace is [x1, y1, x2, y2, top, width, net index] and each via [x, y, net index]. */
 export type Built = {
-  board: { w: number; h: number; holes: number[][]; barrier: number | null; parts: { p: Part; x: number; y: number; r: number }[]; pads: number[][]; vias: number[][]; traces: number[][] }
+  board: { w: number; h: number; holes: number[][]; barrier: number | null; parts: { p: Part; x: number; y: number; r: number }[]; pads: number[][]; smd?: number[][]; vias: number[][]; traces: number[][] }
   gap: number; clutter: number; isolation: number | null; bom: { name: string; note: string; refs: string[]; purpose: string[]; part: Part }[]
 }
 export type Design = { circuit: Circuit; sim: Sim; built: Built; attempts: number }
@@ -27,7 +27,7 @@ If the request needs something outside the catalogue or limits below, or is not 
 Otherwise reply:
 {"title":string,"summary":string,
 "supplies":[{"plus":NET,"minus":NET,"volts":number,"external":boolean,"max_ma":number|null}],
-"parts":[{"ref":string,"type":string,"value":number|null,"position":number|null,"color":string|null,"pins":[string]|null,"style":"header"|"db9"|null,"link":[int,int]|null,"purpose":string}],
+"parts":[{"ref":string,"type":string,"value":number|null,"position":number|null,"color":string|null,"pins":[string]|null,"style":"header"|"db9"|"usb"|null,"link":[int,int]|null,"purpose":string}],
 "nets":[{"name":NET,"pins":["REF.PIN"]}],
 "signals":[{"name":string,"net":NET,"minus":NET,"low":number,"high":number,"hz":number|null}],
 "loads":[{"name":string,"from":NET,"to":NET,"ohms":number}],
@@ -52,7 +52,8 @@ Catalogue (type, ref prefix, pins):
 - button SW: A, B. A push button on the board. It is an input by itself: use its ref as the signal in "when", high means pressed. Do not add a signal for it. Never connect A2 or B2.
 - ne555 U: GND, TRIG, OUT, RESET, CTRL, THRES, DISCH, VCC. Needs 4.5 V or more. OUT high is about VCC - 1.4 V. Tie RESET to VCC when unused, put 1e-8 F from CTRL to GND, and 1e-7 F across VCC and GND.
 - optocoupler U: A, K, E, C. CNY17-4, transistor output. Never connect NC or B. Give the LED 5 to 10 mA.
-- connector J: pins 1, 2, 3... "pins" lists 2 to 9 short labels in that order, for example ["+5V","GND"]. Label unused pins "NC" and leave them out of nets. style "db9" is a PC serial port and needs all 9 labels: ["DCD","RXD","TXD","DTR","GND","DSR","RTS","CTS","RI"]. link joins two pins with a fitted jumper; put the options in purpose.
+- ft232 U: FT232RL, USB to TTL serial as in FTDI modules. Pins TXD, RXD, RTS, CTS, DTR, DSR, DCD, RI, VCC, VCCIO, V3OUT, GND, GND2, GND3, AGND, TEST, DP, DM, RESET, CBUS0, CBUS1. Power it from USB: VCC on VBUS. VCCIO on VCC gives 5 V signals, on V3OUT gives 3.3 V signals. All of GND, GND2, GND3, AGND, TEST on ground. 1e-7 F from V3OUT to GND, 1e-7 F and 4.7e-6 F from VCC to GND. DP only to pin 3 and DM only to pin 2 of a usb connector. Unused CTS, DSR, DCD, RI and RESET stay open; never connect CBUS2, CBUS3, CBUS4, NC1, NC2, OSCI or OSCO. Activity lamps: LED with 470 ohm from VCC to CBUS0 (sending) and CBUS1 (receiving), which pull low when active. TXD leaves the chip and RXD enters it; TXD idles high. The computer controls TXD, RTS and DTR: they are inputs by themselves, so in "when" use the ref plus the pin, such as U1_TXD, and do not add signals for them. Data arriving at RXD is a signal. USB traffic itself is not simulated, so say in notes that the driver and USB cable must be tried for real.
+- connector J: pins 1, 2, 3... "pins" lists 2 to 9 short labels in that order, for example ["+5V","GND"]. Label unused pins "NC" and leave them out of nets. style "db9" is a PC serial port and needs all 9 labels. style "usb" is a USB-B socket and needs exactly ["VBUS","D-","D+","GND"]; VBUS is a supply of 5 V with max_ma 300. db9 labels: ["DCD","RXD","TXD","DTR","GND","DSR","RTS","CTS","RI"]. link joins two pins with a fitted jumper; put the options in purpose.
 
 Rules:
 - NET names are uppercase letters, digits and underscores, starting with a letter, at most 16 characters. Refs are the prefix plus a number.
@@ -73,19 +74,20 @@ Rules:
 - 555 astable: f = 1.44 / ((R1 + 2 R2) C), R1 from VCC to DISCH, R2 from DISCH to THRES and TRIG joined, C from there to GND.
 - title, summary, purpose, text and notes are in simple Indonesian without dashes as punctuation. The summary says how the circuit works in 1 to 3 sentences, at most 350 characters. The schematic, PCB and simulation are produced from your data, so never say they are missing. Notes state only assumptions the user should confirm, such as a chosen voltage.`
 
+const SILENCE_MS = Number(process.env.AI_SILENCE_MS) || 30_000, FIRST_MS = Number(process.env.AI_FIRST_MS) || 120_000
 /** Reads a streamed chat reply and reports the text so far. */
-async function readStream(r: Response, onText: (t: string) => void): Promise<string> {
+async function readStream(r: Response, onText: (t: string) => void, onData: () => void): Promise<string> {
   let text = '', rest = ''
   const decoder = new TextDecoder(), line = (l: string) => {
     if (!l.startsWith('data:') || l.includes('[DONE]')) return
     const j = JSON.parse(l.slice(5)); if (j.error) throw new Error('upstream error in stream')
     const t = j.choices?.[0]?.delta?.content; if (t) { text += t; onText(text) }
   }
-  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) { const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n'); rest = lines.pop()!; for (const l of lines) line(l.trim()) }
+  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) { onData(); const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n'); rest = lines.pop()!; for (const l of lines) line(l.trim()) }
   line(rest.trim())
   return text
 }
-export async function ask(messages: { role: string; content: string }[], onText: (t: string) => void = () => {}, max_tokens = 16000, ms = 100_000): Promise<string> {
+export async function ask(messages: { role: string; content: string }[], onText: (t: string) => void = () => {}, max_tokens = 16000, ms = 240_000): Promise<string> {
   // The designer can use a stronger model than the manual reader
   const own = !!process.env.CIRCUIT_AI_API_KEY, key = own ? process.env.CIRCUIT_AI_API_KEY : process.env.AI_API_KEY
   const base = (own ? process.env.CIRCUIT_AI_BASE_URL : process.env.AI_BASE_URL) ?? 'https://api.nusagate.com/v1', model = (own ? process.env.CIRCUIT_AI_MODEL : process.env.AI_MODEL) ?? 'deepseek-v4.1-flash'
@@ -94,11 +96,16 @@ export async function ask(messages: { role: string; content: string }[], onText:
   let status = 0
   // One retry covers short upstream outages. Key, balance and rate problems are reported at once.
   for (let i = 0; i < 2 && ![401, 402, 403, 429].includes(status); i++) {
+    // A large circuit can take the AI two minutes. Some models send while they think. Others, such as Gemini, stay
+    // silent for 30 seconds or more first, so the short limit only counts once the answer has started.
+    const stop = new AbortController(), limit = setTimeout(() => stop.abort(new Error('too long')), ms).unref(); let quiet = setTimeout(() => {}, 0)
+    // Unreferenced, so a waiting answer does not hold up a server restart
+    const heard = (wait = SILENCE_MS) => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(new Error('no data')), wait).unref() }
     try {
-      const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(ms) })
+      heard(FIRST_MS); const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body, signal: stop.signal })
       status = r.status
-      if (r.ok) { const text = await readStream(r, onText); if (text) return text } else await r.body?.cancel()
-    } catch (e) { status = 0; console.error('AI stream', (e as Error).message) }
+      if (r.ok) { const text = await readStream(r, onText, heard); if (text) return text } else await r.body?.cancel()
+    } catch (e) { status = 0; console.error('AI stream', (e as Error).message) } finally { clearTimeout(limit); clearTimeout(quiet) }
   }
   console.error('AI upstream', status)
   throw new AiError(status === 401 || status === 403 ? 'API key AI ditolak.' : status === 402 ? 'Saldo AI habis.' : status === 429 ? 'AI sedang penuh. Coba lagi sebentar.' : status ? 'AI sedang bermasalah. Coba lagi sebentar.' : 'AI tidak menjawab. Coba lagi sebentar.')
@@ -145,7 +152,7 @@ export async function design(request: string, dir: string, track = new Tracker()
         else why = [...sim.limits, ...sim.checks.filter((x) => !x.pass).map((x) => `"${x.text}" failed: ${x.target} measured ${x.low} to ${x.high} ${x.unit}, expected ${x.min} to ${x.max}.`)]
         if (!why.length && !isError(sim)) {
           track.enter('layout')
-          const built = await buildBoard([dir], circuit, 150_000, (s) => { if (s.includes('STAGE draw')) track.enter('draw'); else if (s.includes('layout try')) track.again() })
+          const built = await buildBoard([dir], circuit, 300_000, (s) => { if (s.includes('STAGE draw')) track.enter('draw'); else if (s.includes('layout try')) track.again() })
           if (!isError(built)) { track.finish(); return { circuit, sim, built, attempts: i } }
           why = [built.error]
         }

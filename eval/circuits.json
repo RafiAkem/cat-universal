@@ -1416,5 +1416,296 @@
    }
   ],
   "notes": []
+ },
+ "usbttl": {
+  "title": "USB ke TTL FT232RL",
+  "summary": "FT232RL mengubah data USB dari komputer menjadi sinyal serial 5 V. Lampu menyala saat data dikirim atau diterima.",
+  "supplies": [
+   {
+    "plus": "VBUS",
+    "minus": "GND",
+    "volts": 5,
+    "max_ma": 300
+   }
+  ],
+  "parts": [
+   {
+    "ref": "J1",
+    "type": "connector",
+    "pins": [
+     "VBUS",
+     "D-",
+     "D+",
+     "GND"
+    ],
+    "style": "usb",
+    "purpose": "Ke komputer"
+   },
+   {
+    "ref": "U1",
+    "type": "ft232",
+    "purpose": "Pengubah USB ke serial"
+   },
+   {
+    "ref": "C1",
+    "type": "capacitor",
+    "value": 1e-07,
+    "purpose": "Menstabilkan 3,3 V di dalam U1"
+   },
+   {
+    "ref": "C2",
+    "type": "capacitor",
+    "value": 1e-07,
+    "purpose": "Menstabilkan daya U1"
+   },
+   {
+    "ref": "C3",
+    "type": "capacitor",
+    "value": 4.7e-06,
+    "purpose": "Cadangan daya"
+   },
+   {
+    "ref": "LED1",
+    "type": "led",
+    "color": "green",
+    "purpose": "Lampu kirim"
+   },
+   {
+    "ref": "R1",
+    "type": "resistor",
+    "value": 470,
+    "purpose": "Membatasi arus LED1"
+   },
+   {
+    "ref": "LED2",
+    "type": "led",
+    "color": "red",
+    "purpose": "Lampu terima"
+   },
+   {
+    "ref": "R2",
+    "type": "resistor",
+    "value": 470,
+    "purpose": "Membatasi arus LED2"
+   },
+   {
+    "ref": "J2",
+    "type": "connector",
+    "pins": [
+     "5V",
+     "TXD",
+     "RXD",
+     "RTS",
+     "CTS",
+     "GND"
+    ],
+    "purpose": "Ke alat TTL"
+   }
+  ],
+  "nets": [
+   {
+    "name": "VBUS",
+    "pins": [
+     "J1.1",
+     "U1.VCC",
+     "U1.VCCIO",
+     "C2.1",
+     "C3.1",
+     "R1.1",
+     "R2.1",
+     "J2.1"
+    ]
+   },
+   {
+    "name": "USBDM",
+    "pins": [
+     "J1.2",
+     "U1.DM"
+    ]
+   },
+   {
+    "name": "USBDP",
+    "pins": [
+     "J1.3",
+     "U1.DP"
+    ]
+   },
+   {
+    "name": "GND",
+    "pins": [
+     "J1.4",
+     "U1.GND",
+     "U1.GND2",
+     "U1.GND3",
+     "U1.AGND",
+     "U1.TEST",
+     "C1.2",
+     "C2.2",
+     "C3.2",
+     "J2.6"
+    ]
+   },
+   {
+    "name": "V3",
+    "pins": [
+     "U1.V3OUT",
+     "C1.1"
+    ]
+   },
+   {
+    "name": "TXD",
+    "pins": [
+     "U1.TXD",
+     "J2.2"
+    ]
+   },
+   {
+    "name": "RXD",
+    "pins": [
+     "U1.RXD",
+     "J2.3"
+    ]
+   },
+   {
+    "name": "RTS",
+    "pins": [
+     "U1.RTS",
+     "J2.4"
+    ]
+   },
+   {
+    "name": "CTS",
+    "pins": [
+     "U1.CTS",
+     "J2.5"
+    ]
+   },
+   {
+    "name": "TA",
+    "pins": [
+     "R1.2",
+     "LED1.A"
+    ]
+   },
+   {
+    "name": "TK",
+    "pins": [
+     "LED1.K",
+     "U1.CBUS0"
+    ]
+   },
+   {
+    "name": "RA",
+    "pins": [
+     "R2.2",
+     "LED2.A"
+    ]
+   },
+   {
+    "name": "RK",
+    "pins": [
+     "LED2.K",
+     "U1.CBUS1"
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "name": "Data alat",
+    "net": "RXD",
+    "minus": "GND",
+    "low": 0,
+    "high": 5
+   }
+  ],
+  "loads": [],
+  "expect": [
+   {
+    "text": "TXD tinggi saat komputer mengirim 1",
+    "target": "TXD",
+    "when": [
+     {
+      "signal": "U1_TXD",
+      "level": "high"
+     }
+    ],
+    "min": 4,
+    "max": 5.1,
+    "unit": "V"
+   },
+   {
+    "text": "TXD rendah saat komputer mengirim 0",
+    "target": "TXD",
+    "when": [
+     {
+      "signal": "U1_TXD",
+      "level": "low"
+     }
+    ],
+    "min": 0,
+    "max": 0.6,
+    "unit": "V"
+   },
+   {
+    "text": "Tegangan 3,3 V di dalam chip benar",
+    "target": "V3",
+    "min": 3.1,
+    "max": 3.5,
+    "unit": "V"
+   },
+   {
+    "text": "Lampu kirim menyala saat mengirim 0",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "U1_TXD",
+      "level": "low"
+     }
+    ],
+    "min": 3,
+    "max": 10,
+    "unit": "mA"
+   },
+   {
+    "text": "Lampu kirim mati saat diam",
+    "target": "LED1",
+    "when": [
+     {
+      "signal": "U1_TXD",
+      "level": "high"
+     }
+    ],
+    "min": 0,
+    "max": 0.1,
+    "unit": "mA"
+   },
+   {
+    "text": "Lampu terima menyala saat menerima 0",
+    "target": "LED2",
+    "when": [
+     {
+      "signal": "Data alat",
+      "level": "low"
+     }
+    ],
+    "min": 3,
+    "max": 10,
+    "unit": "mA"
+   },
+   {
+    "text": "Lampu terima mati saat diam",
+    "target": "LED2",
+    "when": [
+     {
+      "signal": "Data alat",
+      "level": "high"
+     }
+    ],
+    "min": 0,
+    "max": 0.1,
+    "unit": "mA"
+   }
+  ],
+  "notes": []
  }
 }

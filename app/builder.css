@@ -7,7 +7,7 @@
 .ask>label{font-weight:700;font-size:1.5rem;line-height:1.25}
 .ask textarea{width:100%;padding:12px 16px;font-size:1.25rem;line-height:1.5;border:2px solid var(--edge);border-radius:var(--r-s);resize:vertical;background:var(--card);color:var(--ink)}
 .examples{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:8px;margin-top:4px}
-.examples h3{grid-column:1/-1}
+.examples h3,.examples button:last-child:nth-child(even){grid-column:1/-1}
 .examples button{padding:8px 16px;min-height:3.5rem;font-weight:500;text-align:left}
 .examples button[aria-pressed=true]{border-color:var(--brand);background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand)}
 .ask-go{display:flex;flex-direction:column;align-items:flex-start;gap:12px;width:100%;margin-top:4px;scroll-margin:24px}
