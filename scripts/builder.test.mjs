@@ -16,7 +16,8 @@ await new Promise(r=>ai.once('listening',r))
 const port=5100+Math.floor(Math.random()*300)+{save:0,board:300,help:600,lab:900,parts:1200}[part],base=`http://127.0.0.1:${port}/`,data=fs.mkdtempSync(path.join(os.tmpdir(),'cat-data-'));let app
 // Its own temp folder too: the instant fake AI would spoil the real time estimates
 const start=async()=>{app=spawn('node',['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{env:{...process.env,CIRCUIT_AI_API_KEY:'k',CIRCUIT_AI_BASE_URL:`http://127.0.0.1:${ai.address().port}`,CIRCUIT_AI_MODEL:'fake',CIRCUIT_DATA_DIR:data,TMPDIR:data},stdio:['ignore','ignore','inherit']});for(let i=0;i<80;i++){try{if((await fetch(base,{signal:AbortSignal.timeout(3000)})).ok)return}catch{}await new Promise(r=>setTimeout(r,250))}throw new Error('server did not start')}
-const stop=signal=>new Promise(r=>{app.once('exit',r);app.kill(signal)})
+// Killed outright: an unused connection the browser opened early would hold up a polite stop for minutes
+const stop=()=>new Promise(r=>{app.once('exit',r);app.kill('SIGKILL')})
 process.on('exit',()=>{app?.kill();fs.rmSync(data,{recursive:true,force:true})})
 await start()
 const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}),errors=[]
@@ -34,7 +35,7 @@ await p.getByRole('button',{name:'Buat rangkaian',exact:true}).click();await p.g
 await p.reload();await ready();id=new URL(p.url()).searchParams.get('id');await stop();await start();await p.reload();await ready();console.log('ok finished circuit survives a server restart')
 await p.goto(base+'buat');await p.getByTestId('saved').getByRole('button').first().click();await ready();assert.equal(new URL(p.url()).searchParams.get('id'),id);console.log('ok earlier circuit opens from the list')
 // A restart in the middle of a design says so and keeps the request
-hold=true;await p.goto(base+'buat');await p.fill('#need','LED kedip sekali per detik');await p.getByRole('button',{name:'Buat rangkaian',exact:true}).click();await p.getByTestId('progress').waitFor();await p.waitForFunction(()=>location.search.includes('id='));await stop('SIGKILL');await start();await p.reload();await p.locator('.problem').waitFor();assert.match(await p.locator('.problem').textContent(),/dimulai ulang/);assert.equal(await p.inputValue('#need'),'LED kedip sekali per detik');console.log('ok interrupted design is explained')
+hold=true;await p.goto(base+'buat');await p.fill('#need','LED kedip sekali per detik');await p.getByRole('button',{name:'Buat rangkaian',exact:true}).click();await p.getByTestId('progress').waitFor();await p.waitForFunction(()=>location.search.includes('id='));await stop();await start();await p.reload();await p.locator('.problem').waitFor();assert.match(await p.locator('.problem').textContent(),/dimulai ulang/);assert.equal(await p.inputValue('#need'),'LED kedip sekali per detik');console.log('ok interrupted design is explained')
 }
 if(part==='board'){await make()
 // Part info, from the 3D board and from the list

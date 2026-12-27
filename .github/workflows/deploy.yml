@@ -1,0 +1,71 @@
+# Tests every pull request. On main it also publishes the build as a release, which the server picks up by itself
+# (deploy/pull.sh). GitHub holds no key to the server.
+name: Test and deploy
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: "${{ github.event_name == 'pull_request' }}" }
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: { NODE_NO_WARNINGS: 1, NEXT_TELEMETRY_DISABLED: 1 }
+    outputs: { deps: "${{ steps.pack.outputs.deps }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22.23.4, cache: npm, cache-dependency-path: "package-lock.json\nengine/package-lock.json" }
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund --prefix engine
+      - name: Simulator
+        run: npm run -s fetch:ngspice && sha256sum -c deploy/ngspice.sha256
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm test
+      - name: Pack
+        id: pack
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: bash deploy/pack.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.pack.outcome == 'success'
+        with: { name: dist, path: dist, retention-days: 3, compression-level: 0 }
+
+  # Separate job, so the packages installed above never see a token that can publish
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", DEPS: "${{ needs.test.outputs.deps }}", TAG: "build-${{ github.run_number }}-${{ github.run_attempt }}" }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dist, path: dist }
+      - name: Publish the packages when they changed
+        run: |
+          if [ "$(gh release view "deps-$DEPS" --json isDraft -q .isDraft 2>/dev/null)" != false ]; then
+            gh release delete "deps-$DEPS" --yes --cleanup-tag 2>/dev/null || true
+            gh release create "deps-$DEPS" --target "$GITHUB_SHA" --prerelease --title "Packages $DEPS" --notes "Installed packages for the server." dist/deps.tar.gz
+          fi
+          url="https://github.com/$GH_REPO/releases/download/deps-$DEPS/deps.tar.gz"
+          curl -fsSL --retry 5 "$url" -o published.tar.gz
+          jq --arg s "$(sha256sum published.tar.gz | cut -d' ' -f1)" '.depsSha256 = $s' dist/manifest.json > m && mv m dist/manifest.json
+      - name: Publish the build
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --latest --title "Build ${GITHUB_SHA::7}" --notes "Deployed automatically from main." dist/app.tar.gz dist/manifest.json
+      - name: Wait until the server runs it
+        run: |
+          for i in $(seq 90); do
+            s=$(curl -fsS -m 10 https://cat.rafiakem.tech/version || true)
+            case "$s" in "$GITHUB_SHA ok"*) echo "Live: $s"; exit 0;; "$GITHUB_SHA failed"*) echo "::error::The server refused this build and kept the old one: $s"; exit 1;; esac
+            sleep 10
+          done
+          echo "::error::The server did not pick up this build in 15 minutes. Last answer: $s"; exit 1
+      - name: Remove old builds
+        run: |
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^build-' | tail -n +6 | while read -r t; do gh release delete "$t" --yes --cleanup-tag; done
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^deps-' | tail -n +4 | grep -vx "deps-$DEPS" | while read -r t; do gh release delete "$t" --yes --cleanup-tag; done
