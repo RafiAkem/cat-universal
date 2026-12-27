@@ -110,5 +110,5 @@ export default function CircuitBoard({ board, leds, volts, range, broken, presse
   useEffect(() => { api.current?.press(pressed) }, [pressed])
   useEffect(() => { api.current?.select(picked) }, [picked])
   const v = (x: number) => String(+x.toFixed(1)).replace('.', ',')
-  return <div className="view">{volts && <p className="scale" title="Warna jalur mengikuti tegangan"><span>{v(range[0])} V</span><i /><span>{v(range[1])} V</span></p>}<div ref={el} className="canvas" role="img" aria-label="Papan PCB baru dalam 3D" /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>-</button></div></div>
+  return <div className="view">{volts && <p className="scale" title="Warna jalur mengikuti tegangan"><span>{v(range[0])} V</span><i /><span>{v(range[1])} V</span></p>}<div ref={el} className="canvas" role="img" aria-label="Papan PCB baru dalam 3D" /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>−</button></div></div>
 }

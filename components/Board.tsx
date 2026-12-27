@@ -105,5 +105,5 @@ export default function Board({ radio, jumpers, leds, picked, onPick }: { radio:
   useEffect(() => { api.current?.set(radio, jumpers) }, [radio, jumpers])
   useEffect(() => { api.current?.led(...leds) }, [leds[0], leds[1], leds[2]])
   useEffect(() => { api.current?.select(picked) }, [picked])
-  return <div className="view"><div ref={el} className="canvas" role="img" aria-label={`Papan dengan setting ${radio.name}`} /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>-</button></div></div>
+  return <div className="view"><div ref={el} className="canvas" role="img" aria-label={`Papan dengan setting ${radio.name}`} /><button className="flip" onClick={() => api.current?.flip()}>Balik papan</button><div className="zoom"><button aria-label="Perbesar" onClick={() => api.current?.zoom(1.5)}>+</button><button aria-label="Perkecil" onClick={() => api.current?.zoom(1 / 1.5)}>−</button></div></div>
 }
